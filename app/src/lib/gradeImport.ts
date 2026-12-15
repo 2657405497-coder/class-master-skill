@@ -24,7 +24,10 @@ const clean = (v: string | undefined) => String(v ?? '').normalize('NFKC').repla
 const compact = (v: string | undefined) => clean(v).toUpperCase().replace(/\s+/gu, '')
 const schoolNo = (v: string | undefined) => clean(v).toUpperCase().replace(/^'(?=[A-Z0-9])/u, '')
 const heading = (v: string | undefined) => compact(v).replace(/^[*]+|[:*]+$/gu, '').replace(/\((?:必填|选填|文本|可选)\)$/u, '')
-const noHeader = /^(?:(?:班级|校内|学生|学校|班内|个人)?学号|学生(?:编号|ID|代码|学籍号|考号|学籍编号)|学籍(?:号|编号)|考号|准考证(?:号|号码)|考生(?:号|编号|考号|学号)|STUDENT_?(?:ID|NO\.?|NUMBER)|ID)$/u
+const registryNoHeader = /^(?:全国|国家|电子)?(?:(?:中小)?学生)?学籍(?:号|编号|号码|辅号)$/u
+const classNoHeader = /^(?:班级|校内|学生|学校|班内|个人)?学号$/u
+const otherNoHeader = /^(?:学生(?:编号|ID|代码|考号)|考号|准考证(?:号|号码)|考生(?:号|编号|考号|学号)|STUDENT_?(?:ID|NO[.]?|NUMBER)|ID)$/u
+const isNoHeader = (h: string) => classNoHeader.test(h) || registryNoHeader.test(h) || otherNoHeader.test(h)
 const nameHeader = /^(?:(?:学生|考生|学员|同学)?姓名|名字|学生名字|学生|姓名\(学生\)|NAME|STUDENT_?NAME)$/u
 const subjectHeader = /^(?:科目|学科|课程|课目|考试科目|考试课程|科目名称|课程名称|学科名称|科目名|课程名|SUBJECT|COURSE)$/u
 const scoreHeader = /^(?:成绩|分数|得分|分值|考试成绩|学生成绩|单科成绩|科目成绩|卷面成绩|考试分数|百分制成绩|SCORE|MARKS?|GRADE)(?:\((?:分|百分制|100分?)\))?$/u
@@ -41,7 +44,7 @@ function subjectLabel(text: string | undefined) {
 function useful(label: string) {
   const h = heading(label)
   return !!h && !/^[=#@+-]/u.test(h) && !/^[\d.\-+]+$/u.test(h) &&
-    !aggregate.test(h) && !metadata.test(h) && !noHeader.test(h) && !nameHeader.test(h) &&
+    !aggregate.test(h) && !metadata.test(h) && !isNoHeader(h) && !nameHeader.test(h) &&
     !subjectHeader.test(h) && !scoreHeader.test(h)
 }
 
@@ -50,7 +53,7 @@ function identities(cells: string[]) {
   let no = -1, name = -1, subject = -1, score = -1
   cells.forEach((cell, i) => {
     const h = heading(cell)
-    if (noHeader.test(h) && (no < 0 || h === '学号')) no = i
+    if (isNoHeader(h) && (no < 0 || h === '学号')) no = i
     if (nameHeader.test(h) && (name < 0 || h === '姓名')) name = i
     if (subjectHeader.test(h) && subject < 0) subject = i
     if (scoreHeader.test(h) && score < 0) score = i
@@ -93,12 +96,12 @@ function add<T>(index: Index<T>, key: string, entry: T) {
 const pair = (id: string, subject: string) => JSON.stringify([id, compact(subject)])
 const unpad = (no: string) => no.replace(/^0+(?=\d)/u, '')
 
-function roster(students: Student[]) {
+function roster(students: Student[], bySchoolNo = false) {
   const numbers: Index<Student> = new Map()
   const numeric: Index<Student> = new Map()
   const names: Index<Student> = new Map()
   for (const s of students) {
-    const no = schoolNo(s.studentNo)
+    const no = schoolNo(bySchoolNo ? s.schoolNo : s.studentNo)
     add(numbers, no, s)
     if (/^\d+$/u.test(no)) add(numeric, unpad(no), s)
     add(names, compact(s.name), s)
@@ -139,7 +142,7 @@ function parseScore(input: string | undefined) {
 export const scoreCells = {
   clean, compact, schoolNo, subjectLabel, useful, parseScore,
   isSummary: (s: string) => summary.test(compact(s)),
-  isNo: (s: string) => noHeader.test(heading(s)),
+  isNo: (s: string) => isNoHeader(heading(s)),
   isName: (s: string) => nameHeader.test(heading(s)),
   isSubject: (s: string) => subjectHeader.test(heading(s)),
   isScore: (s: string) => scoreHeader.test(heading(s)),
@@ -182,7 +185,8 @@ export function planWorkbook(sheets: Sheet[], students: Student[], grades: Grade
     const error = checkLayout(rows, layout, selected, exam)
     if (error) return { ...plan, error: name ? '“' + name + '”' + error : error }
   }
-  const rosterIndex = roster(students)
+  const regularIndex = roster(students)
+  const schoolIndex = roster(students,true)
   const matched = new Set<string>()
   const incoming: Index<Omit<ImportPlan['changes'][number], 'old'>> = new Map()
   const existing: Index<GradeRecord> = new Map()
@@ -195,18 +199,33 @@ export function planWorkbook(sheets: Sheet[], students: Student[], grades: Grade
   for (const { name: sheet, rows, layout, selected } of prepared) {
     const source = sheet ? { sheet } : {}
     const { header, no, name, longSubject, longScore } = layout
+    const head=rows[header]??[]
+    const useRegistry=no>=0&&registryNoHeader.test(heading(head[no]))
+    const rosterIndex=useRegistry?schoolIndex:regularIndex
+    const otherId=no<0?-1:head.findIndex((label,i)=>i!==no&&(useRegistry?classNoHeader.test(heading(label)):registryNoHeader.test(heading(label))))
     for (let row = header + 1; row < rows.length; row++) {
       const cells = rows[row]
       if (!cells || !cells.some(v => clean(v))) continue
-      const number = schoolNo(cells[no])
+      let number = schoolNo(cells[no])
       const person = compact(cells[name])
       if (summary.test(number) || summary.test(person)) continue
-      if ((number || person) && (!number || noHeader.test(heading(number))) && (!person || nameHeader.test(heading(person)))) continue
+      if ((number || person) && (!number || isNoHeader(heading(number))) && (!person || nameHeader.test(heading(person)))) continue
       if (!number && !person && !(longSubject >= 0 ? clean(cells[longScore]) : selected.some(c => clean(cells[c.col])))) continue
-      const result = match(rosterIndex, number, person, layout)
+      const second=otherId>=0?schoolNo(cells[otherId]):''
+      const fallback=!number&&!!second
+      if(fallback)number=second
+      const result = match(fallback?(useRegistry?regularIndex:schoolIndex):rosterIndex, number, person, layout)
       if (!result.student) {
-        plan.issues.push({ ...source, row, col: result.col, message: result.message })
+        plan.issues.push({ ...source, row, col: fallback?otherId:result.col, message: (fallback?!useRegistry:useRegistry)?result.message.replaceAll('学号','学籍号'):result.message })
         continue
+      }
+      if(second&&!fallback){
+        const recorded=schoolNo(useRegistry?result.student.studentNo:result.student.schoolNo)
+        const matches=(useRegistry?regularIndex:schoolIndex).numbers.get(second)??[]
+        if((recorded&&recorded!==second)||matches.some(s=>s.id!==result.student.id)){
+          plan.issues.push({...source,row,col:otherId,message:'学号与学籍号不一致，请核对'})
+          continue
+        }
       }
       const studentId = result.student.id
       matched.add(studentId)

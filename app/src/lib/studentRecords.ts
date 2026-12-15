@@ -37,15 +37,20 @@ export function withoutStudents(data: AppData, ids: Set<string>): AppData {
     comments: data.comments.filter(keep),
     todos: data.todos.filter(t => !reminders.has(t.id)),
     seatPlan: data.seatPlan && { ...data.seatPlan, seats: data.seatPlan.seats.map(id => ids.has(id) ? '' : id) },
-    dutyGroups: data.dutyGroups.map(g => ({ ...g, members: g.members.filter(keep) })),
+    dutyGroups: data.dutyGroups.map(g => ({ ...g,
+      members: g.start ? g.members.map(m=>keep(m)?m:{...m,studentId:''}) : g.members.filter(keep),
+      ...(g.overrides && {overrides:Object.fromEntries(Object.entries(g.overrides).map(([date,list])=>
+        [date,list.map(m=>keep(m)?m:{...m,studentId:''})]))}),
+    })),
+    ...(data.dormDuties && {dormDuties:data.dormDuties.map(m=>keep(m)?m:{...m,studentId:''})}),
     homework: data.homework.map(h => ({
       ...h, missingIds: h.missingIds.filter(id => !ids.has(id)), lateIds: h.lateIds.filter(id => !ids.has(id)),
     })),
   }
 }
 
-const columns = ['姓名', '性别', '学号', '电话', '家长姓名', '家长电话', '宿舍', '籍贯', '状态', '职务', '入学日期']
-const keys = ['name', 'gender', 'studentNo', 'phone', 'parentName', 'parentPhone', 'dorm', 'hometown', 'status', 'role', 'enrollDate'] as const
+const columns = ['姓名', '性别', '学号', '电话', '家长姓名', '家长电话', '宿舍', '籍贯', '状态', '职务', '入学日期', '学籍号']
+const keys = ['name', 'gender', 'studentNo', 'phone', 'parentName', 'parentPhone', 'dorm', 'hometown', 'status', 'role', 'enrollDate', 'schoolNo'] as const
 const textCell = /^[=+\-@＝＋－＠\t\r\n]|^0\d+$|^\d{15,}$/
 
 function quoteCell(value: string) {
@@ -54,10 +59,10 @@ function quoteCell(value: string) {
 }
 
 export function rosterCsv(students: Student[], includePrivate = false) {
-  const indices = keys.map((_, i) => i).filter(i => includePrivate || ![3, 4, 5, 7].includes(i))
+  const indices = keys.map((_, i) => i).filter(i => includePrivate || ![3, 4, 5, 7, 11].includes(i))
   return '\uFEFF' + [
     indices.map(i => columns[i]).join(','),
-    ...students.map(s => indices.map(i => quoteCell(s[keys[i]])).join(',')),
+    ...students.map(s => indices.map(i => quoteCell(s[keys[i]]||'')).join(',')),
   ].join('\r\n')
 }
 
@@ -106,16 +111,18 @@ export function previewRoster(source: string, current: Student[], fallback: Stud
     if (duplicated) throw new Error('表头中有重复的“' + duplicated + '”列，请先核对。')
     const positions = columns.map(column => header.indexOf(column))
     const numbers = new Set(current.map(s => normalizedNo(s.studentNo)))
+    const schoolIds=new Set(current.map(s=>normalizedNo(s.schoolNo||'')).filter(Boolean))
     const names = new Set(current.map(s => s.name.trim()))
     const reserved = new Set(rows.map(({ row }) => normalizedNo(row[positions[2]])))
     for (const { row, line } of rows) {
-      const [name, gender, no, phone, parentName, parentPhone, dorm, hometown, state, role, enrollDate] = positions.map(i => row[i] ?? '')
+      const [name, gender, no, phone, parentName, parentPhone, dorm, hometown, state, role, enrollDate, schoolNo] = positions.map(i => row[i] ?? '')
       const status = state || '在读'
       const skip = (message: string) => errors.push('第 ' + line + ' 行 · ' + message)
       if (row.length > header.length) { skip('列数过多，请检查表头或分隔符'); continue }
       if (!name) { skip('缺少姓名'); continue }
       if (gender && gender !== '男' && gender !== '女') { skip('性别应为男或女'); continue }
       if (no && numbers.has(normalizedNo(no))) { skip('学号重复 ' + no); continue }
+      if (schoolNo && schoolIds.has(normalizedNo(schoolNo))) { skip('学籍号重复');continue }
       if (!no && names.has(name)) { skip('已有同名学生，请补充学号'); continue }
       if (!STATUSES.some(s => s === status)) { skip('未知学籍状态'); continue }
       if (!validDate(enrollDate)) { skip('入学日期请用年-月-日，如 2026-09-01'); continue }
@@ -128,8 +135,9 @@ export function previewRoster(source: string, current: Student[], fallback: Stud
         temp++
       }
       numbers.add(normalizedNo(studentNo))
+      if(schoolNo)schoolIds.add(normalizedNo(schoolNo))
       names.add(name)
-      added.push({ name, gender: resolvedGender, studentNo, phone, parentName, parentPhone, dorm: dorm || '待分配', hometown, status: status as Student['status'], role, enrollDate })
+      added.push({ name, ...(schoolNo&&{schoolNo}), gender: resolvedGender, studentNo, phone, parentName, parentPhone, dorm: dorm || '待分配', hometown, status: status as Student['status'], role, enrollDate })
     }
   } catch (err) {
     errors.push(err instanceof Error ? err.message : '文件格式有误')

@@ -209,3 +209,19 @@ test('识别课程分数后缀、百分制满分说明和不应计为科目的�
   assert.deepEqual(cols.map(c => c.subject), ['数学', '化学', '语文'])
   assert.equal(detectLayout([row]).no, 0)
 })
+
+test('学籍号和校内学号分开匹配，双编号不一致时不录入',()=>{
+ const roster=[{...students[0],schoolNo:'G-001'},{...students[1],schoolNo:'G-002'}]
+ const run=rows=>planImport(rows,detectLayout(rows),roster,[],'期中')
+ for(const label of ['学籍号','全国学籍号','国家学籍号','电子学籍号','全国中小学生学籍号','学籍辅号']){
+   const bySchool=run([[label,'数学'],['G-001','84']])
+   assert.equal(bySchool.changes[0].studentId,'a',label)
+   const mismatch=run([[label,'校内学号','数学'],['G-001','S002','84']])
+   assert.equal(mismatch.changes.length,0,label)
+   assert.equal(mismatch.issues[0].col,1,label)
+ }
+ const both=run([['学号','学籍号','数学'],['001','G-002','84'],['S002','G-002','96']])
+ assert.equal(both.changes.length,1)
+ assert.equal(both.changes[0].studentId,'b')
+ assert.equal(both.issues[0].col,1)
+})

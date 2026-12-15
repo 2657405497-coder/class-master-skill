@@ -63,3 +63,17 @@ test('删除学生清理所有关联项，保留其他学生、空座位和无�
   for (const key of ['attendance', 'leaves', 'conduct', 'grades', 'contacts', 'talks', 'comments']) assert.equal(updated[key].length, 0)
   assert.equal(snapshot.students.length, 2)
 })
+
+test('学籍号只进入完整导出，删除学生后每日值日与宿舍值日保留空岗',()=>{
+  const person={...sample,schoolNo:'G-DEMO-01'}
+  assert(!rosterCsv([person]).includes(person.schoolNo))
+  assert.deepEqual({id:person.id,...previewRoster(rosterCsv([person],true),[],'').added[0]}, person)
+  const slot={role:'讲台',studentId:person.id}, date='2026-05-04'
+  const data={students:[person],attendance:[],leaves:[],conduct:[],grades:[],contacts:[],talks:[],comments:[],todos:[],homework:[],
+    dutyGroups:[{start:date,members:[slot],overrides:{[date]:[slot]}}],dormDuties:[{...slot,dorm:'示例',date}]}
+  const cleaned=withoutStudents(data,new Set([person.id]))
+  assert.deepEqual(cleaned.dutyGroups[0].members,[{role:'讲台',studentId:''}])
+  assert.equal(cleaned.dutyGroups[0].overrides[date][0].studentId,'')
+  assert.equal(cleaned.dormDuties[0].studentId,'')
+  assert.equal(slot.studentId,person.id)
+})

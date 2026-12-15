@@ -163,7 +163,7 @@ export default function Grades(){
     <button className="g-button accent" onClick={pick} disabled={busy}><Upload size={16}/>导入 Excel</button>
    </div>
   </div>
-  {!data.students.length&&<section className="grade-panel p-4">请先在 <Link className="g-link" to="/students">学生档案 → 导入</Link> 中粘贴姓名、性别、学号，再导入成绩。</section>}
+  {!data.students.length&&<section className="grade-panel p-4">班级还没有学生。<Link className="g-link" to="/students?import=registry">先导入学生学籍 →</Link></section>}
   {!has&&<section className="gr-welcome">
     <div><h2>一张成绩表，导入全班各科</h2>
      <p>直接把 Excel 拖到这里，或点击选择文件。导入前可核对学生、科目和异常分数。</p>

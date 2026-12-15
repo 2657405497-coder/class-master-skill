@@ -8,10 +8,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Copy, Check, Shuffle, Armchair, CalendarRange, Users2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useStore, uid, today } from '@/lib/store'
+import { useStore, today } from '@/lib/store'
 import { buildProfiles } from '@/lib/comments'
-import type { DutyGroup } from '@/lib/data'
-import { DUTY_ROLES } from '@/lib/data'
+import { useSearchParams } from 'react-router'
+import DutyEditor from './DutyEditor'
 
 function CopyBtn({ text }: { text: string }) {
   const [ok, setOk] = useState(false)
@@ -27,6 +27,8 @@ function CopyBtn({ text }: { text: string }) {
 
 export default function Seats() {
   const { data, setData, studentById } = useStore()
+  const [params, navigate] = useSearchParams()
+  const currentTab = params.get('tab')
   const profiles = useMemo(() => buildProfiles(data), [data])
 
   // ================= 座位表 =================
@@ -109,49 +111,6 @@ ${lines.join('\n')}
 备注：本次调座综合考虑学业互补搭配、课堂纪律平衡与重点关注学生照看，先执行一周，再视情况微调。`
   }, [plan, studentById])
 
-  // ================= 值日表（5 人 5 岗：擦黑板1 / 扫地2 / 拖地1 / 倒垃圾1） =================
-  const [weeks, setWeeks] = useState(4)
-
-  const genDuty = () => {
-    const active = profiles.map((p) => p.student.id)
-    const n = DUTY_ROLES.length
-    const groups: DutyGroup[] = []
-    for (let w = 0; w < weeks; w++) {
-      const off = (w * n) % active.length
-      const rotated = active.slice(off).concat(active.slice(0, off))
-      groups.push({
-        id: uid(),
-        label: `第${w + 1}周`,
-        members: rotated.slice(0, n).map((sid, i) => ({ studentId: sid, role: DUTY_ROLES[i] })),
-      })
-    }
-    setData((prev) => ({ ...prev, dutyGroups: groups }))
-  }
-
-  const setMemberRole = (gid: string, idx: number, role: string) =>
-    setData((prev) => ({
-      ...prev,
-      dutyGroups: prev.dutyGroups.map((g) =>
-        g.id === gid ? { ...g, members: g.members.map((m, i) => (i === idx ? { ...m, role } : m)) } : g),
-    }))
-
-  const dutyText = useMemo(() => {
-    if (!data.dutyGroups.length) return ''
-    const lines = data.dutyGroups.map((g) => {
-      const names = g.members.map((m) => `${studentById(m.studentId)?.name ?? '？'}（${m.role}）`).join('、')
-      return `| ${g.label} | ${names} |`
-    })
-    return `同学们，本阶段值日安排如下，按要求完成。
-有特殊情况提前说，不要临时缺岗。
-
-| 周次 | 值日人员（岗位） |
-|------|----------|
-${lines.join('\n')}
-
-值日要求：擦黑板 1 人、扫地 2 人、拖地 1 人、倒垃圾 1 人。
-请假提前说，当天找人替。`
-  }, [data.dutyGroups, studentById])
-
   // ================= 分组 =================
   const [groupCount, setGroupCount] = useState(6)
   const groups = useMemo(() => {
@@ -178,7 +137,7 @@ ${lines.join('\n')}
         <p className="text-sm text-slate-500 mt-1">座位编排 · 值日轮值 · 均衡分组</p>
       </div>
 
-      <Tabs defaultValue="seats">
+      <Tabs value={currentTab==='duty'||currentTab==='groups'?currentTab:'seats'} onValueChange={tab=>{const p=new URLSearchParams(params);p.set('tab',tab);navigate(p,{replace:true})}}>
         <TabsList>
           <TabsTrigger value="seats"><Armchair className="h-3.5 w-3.5 mr-1" />座位表</TabsTrigger>
           <TabsTrigger value="duty"><CalendarRange className="h-3.5 w-3.5 mr-1" />值日轮值</TabsTrigger>
@@ -236,40 +195,7 @@ ${lines.join('\n')}
         </TabsContent>
 
         {/* ============ 值日轮值 ============ */}
-        <TabsContent value="duty" className="space-y-3">
-          <Card><CardContent className="p-4 flex items-end gap-3 flex-wrap">
-            <div className="space-y-1.5"><Label className="text-xs text-slate-500">周数</Label>
-              <Select value={String(weeks)} onValueChange={(v) => setWeeks(Number(v))}>
-                <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
-                <SelectContent>{[4, 8, 12, 16].map((n) => <SelectItem key={n} value={String(n)}>{n} 周</SelectItem>)}</SelectContent>
-              </Select></div>
-            <Button onClick={genDuty}><Shuffle className="h-4 w-4 mr-1" />生成轮值表</Button>
-            {data.dutyGroups.length > 0 && <CopyBtn text={dutyText} />}
-            <span className="text-xs text-slate-400 ml-auto">每周 5 人 5 岗：擦黑板 ×1 · 扫地 ×2 · 拖地 ×1 · 倒垃圾 ×1，岗位可单独调整</span>
-          </CardContent></Card>
-
-          {data.dutyGroups.length > 0 && (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {data.dutyGroups.map((g) => (
-                <Card key={g.id}><CardHeader className="pb-2"><CardTitle className="text-base">{g.label}</CardTitle></CardHeader>
-                  <CardContent className="space-y-1.5">
-                    {g.members.map((m, mi) => (
-                      <div key={m.studentId} className="flex items-center gap-1.5 text-xs">
-                        <span className="font-medium text-slate-700 w-14 truncate">{studentById(m.studentId)?.name ?? '？'}</span>
-                        <select
-                          className="flex-1 h-6 rounded border border-slate-200 bg-white px-1 text-[11px] text-slate-500"
-                          value={m.role}
-                          onChange={(e) => setMemberRole(g.id, mi, e.target.value)}
-                        >
-                          {['擦黑板', '扫地', '拖地', '倒垃圾'].map((r) => <option key={r} value={r}>{r}</option>)}
-                        </select>
-                      </div>
-                    ))}
-                  </CardContent></Card>
-              ))}
-            </div>
-          )}
-        </TabsContent>
+        <TabsContent value="duty"><DutyEditor/></TabsContent>
 
         {/* ============ 分组 ============ */}
         <TabsContent value="groups" className="space-y-3">

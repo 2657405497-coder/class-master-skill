@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { Download, Pencil, Plus, Search, Trash2, Upload, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { type Student } from '@/lib/data'
 import { STATUSES, maskedPhone, withoutStudents } from '@/lib/studentRecords'
 import { EditStudent, ExportRoster, ImportRoster, StudentModal, StudentProfile } from '@/components/StudentPanels'
 import './student.css'
+const RegistryImporter=lazy(()=>import('@/components/RegistryImporter'))
 
 type Panel = 'add' | 'edit' | 'batch' | 'remove' | 'export' | 'import' | ''
 
@@ -25,12 +26,18 @@ export default function Students() {
   const [update, setUpdate] = useState<{ status?: Student['status']; dorm?: string }>({})
   const [message, setMessage] = useState('')
   const [agree, setAgree] = useState(false)
+  const registry=params.get('import')==='registry'
+  const showRegistry=(show:boolean)=>{
+    const p=new URLSearchParams(params)
+    if(show)p.set('import','registry');else p.delete('import')
+    setParams(p,{replace:true})
+  }
   const profile = studentById(params.get('student') ?? '')
   const dorms = useMemo(() => [...new Set([...data.students.map(s => s.dorm).filter(Boolean), '走读', '待分配'])], [data.students])
   const list = useMemo(() => {
     const terms = kw.toLowerCase().trim().split(/\s+/)
     const people = data.students.filter(s => (!status || s.status === status) && (!dorm || s.dorm === dorm) &&
-      terms.every(term => [s.name, s.studentNo, s.dorm, s.role].join(' ').toLowerCase().includes(term)))
+      terms.every(term => [s.name, s.studentNo, s.schoolNo||'', s.dorm, s.role].join(' ').toLowerCase().includes(term)))
     if (order === 'name' || order === 'studentNo' || order === 'dorm') {
       const collator = new Intl.Collator('zh-CN', { numeric: true })
       people.sort((a, b) => collator.compare(a[order], b[order]))
@@ -85,10 +92,11 @@ export default function Students() {
       <header className="people-header">
         <div><h1>学生花名册</h1><p>全班 {data.students.length} 人 · 在读 {counts('在读')} 人 · 走读 {data.students.filter(s => s.dorm === '走读').length} 人</p></div>
         <div className="people-actions">
-          <Button variant="outline" onClick={() => open('import')}><Upload />导入</Button>
+          <Button onClick={()=>showRegistry(true)}><Upload/>导入学籍</Button>
+          <Button variant="outline" title="快速粘贴名单或上传 CSV" onClick={() => open('import')}>粘贴 / CSV</Button>
           <Button variant="outline" disabled={!list.length} onClick={() => open('export', matching(selected.length ? selected : list))}>
             <Download />{selected.length ? '导出选中' : '导出'}</Button>
-          <Button onClick={() => open('add')}><Plus />新增学生</Button>
+          <Button variant="outline" onClick={() => open('add')}><Plus />新增学生</Button>
         </div>
       </header>
       {message && <div className="people-message" role="status">{message}<button onClick={() => setMessage('')} aria-label="关闭提示"><X size={16} /></button></div>}
@@ -99,7 +107,7 @@ export default function Students() {
             <button key={value} aria-pressed={status === value} onClick={() => { setStatus(value); filterChanged() }}>
               {value || '全部'} <span>{counts(value)}</span>
             </button>)}</div>
-          <label className="people-search"><Search size={16} /><Input aria-label="搜索学生" type="search" value={kw} placeholder="姓名、学号、职务或宿舍"
+          <label className="people-search"><Search size={16} /><Input aria-label="搜索学生" type="search" value={kw} placeholder="姓名、学号、学籍号或宿舍"
             onChange={e => { search(e.target.value); filterChanged() }} /></label>
           <select value={dorm} aria-label="按宿舍筛选" onChange={e => { setDorm(e.target.value); filterChanged() }}>
             <option value="">所有宿舍</option>{dorms.map(d => <option key={d}>{d}</option>)}
@@ -128,7 +136,7 @@ export default function Students() {
             <span className="person-avatar" aria-hidden>{s.name.slice(0, 1)}</span>
             <span><b>{s.name}</b><small>{s.studentNo}</small></span>
           </button>
-          <span>{s.gender}</span><span>{s.role || '—'}</span>
+          <span>{s.gender||'—'}</span><span>{s.role || '—'}</span>
           <select value={s.dorm || '待分配'} aria-label={s.name + '宿舍'} onChange={e => changeDorm(s, e.target.value)}>
             {dorms.map(d => <option key={d}>{d}</option>)}
           </select>
@@ -142,10 +150,11 @@ export default function Students() {
         </div>)}
         {!list.length && <div className="people-empty"><Users />
           <b>{changed ? '没有匹配的学生' : '花名册还是空的'}</b>
-          <Button variant="outline" onClick={changed ? reset : () => open('import')}>{changed ? '重置筛选' : '批量导入'}</Button>
+          <Button variant="outline" onClick={changed ? reset : () => showRegistry(true)}>{changed ? '重置筛选' : '从 Excel 导入学生学籍'}</Button>
         </div>}
       </section>
-      {profile && !panel && <StudentProfile key={profile.id} student={profile} onClose={() => focus()} onEdit={() => open('edit', [profile.id])} />}
+      {registry&&<Suspense fallback={<div role="status">正在加载导入工具…</div>}><RegistryImporter onClose={()=>showRegistry(false)} onAdded={n=>{reset();showRegistry(false);setMessage('已处理 '+n+' 名学生的学籍信息')}}/></Suspense>}
+      {profile && !panel && !registry && <StudentProfile key={profile.id} student={profile} onClose={() => focus()} onEdit={() => open('edit', [profile.id])} />}
       {(panel === 'add' || (panel === 'edit' && records.length > 0)) && <EditStudent initial={panel === 'edit' ? records[0] : undefined} dorms={dorms} onClose={close} />}
       {panel === 'export' && <ExportRoster students={records} scope={selected.length ? '选中学生' : changed ? '当前筛选结果' : '全班学生'} onClose={close} />}
       {panel === 'import' && <ImportRoster onClose={close} onAdded={n => { reset(); close(); setMessage('已导入 ' + n + ' 名学生') }} />}

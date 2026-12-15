@@ -85,6 +85,7 @@ export default function Settings(){
             <label>班级名称<Input value={cls} maxLength={60} onChange={e=>name(e.target.value)} className="mt-2"/></label>
             <label>班主任姓名<Input value={teacher} maxLength={30} onChange={e=>fill(e.target.value)} className="mt-2" placeholder="选填"/></label></div>
             <Button disabled={!cls.trim()||state!=='ready'} onClick={()=>{setData(prev=>({...prev,classInfo:{...prev.classInfo,className:cls.trim(),teacher:teacher.trim()}}));toast('班级信息已更新')}}>保存班级信息</Button>
+            <a className="block font-semibold text-emerald-800 hover:underline" href="/students?import=registry">导入学生学籍 · Excel / CSV →</a>
           </CardContent></Card>
         <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><HardDrive size={19}/>数据备份与迁移</CardTitle></CardHeader>
           <CardContent className="space-y-4 text-sm"><p className="text-slate-600 leading-relaxed">当前工作台保存着 {data.students.length} 名学生的资料。导出的文件包含个人信息，请妥善保管。</p>

@@ -12,9 +12,9 @@ import { Dialog,DialogContent,DialogTitle,DialogDescription } from '@/components
 import './layout.css'
 
 type Item=[string,string,LucideIcon,string?]
-const top:Item[]=[['/','今日工作台',House,'首页 总览'],['/classroom','我的教室',School,'点名 座位'],['/students','学生档案',Users,'花名册 名单'],['/attendance','考勤管理',CalendarCheck,'签到 出勤'],['/todo','工作日志',ListTodo,'待办 提醒'],['/dashboard','数据看板',LayoutDashboard,'统计']]
+const top:Item[]=[['/','今日工作台',House,'首页 总览'],['/classroom','我的教室',School,'点名 座位'],['/students','学生档案',Users,'花名册 名单 导入学籍 学籍信息'],['/attendance','考勤管理',CalendarCheck,'签到 出勤'],['/todo','工作日志',ListTodo,'待办 提醒'],['/dashboard','数据看板',LayoutDashboard,'统计']]
 const sections:{name:string,icon:LucideIcon,items:Item[]}[]=[
-  {name:'班级事务',icon:BookOpen,items:[['/leave','请假审批',FileCheck2],['/homework','作业催交',BookOpenCheck],['/conduct','德育量化',Medal,'加减分 奖惩'],['/dorm','宿舍管理',BedDouble],['/seats','座位与值日',Armchair],['/keydates','节点提醒',CalendarClock,'日程 日历']]},
+  {name:'班级事务',icon:BookOpen,items:[['/leave','请假审批',FileCheck2],['/homework','作业催交',BookOpenCheck],['/conduct','德育量化',Medal,'加减分 奖惩'],['/dorm','宿舍管理',BedDouble],['/seats','座位与值日',Armchair,'卫生 打扫 替班 调班 轮值'],['/keydates','节点提醒',CalendarClock,'日程 日历']]},
   {name:'教学与成长',icon:GraduationCap,items:[['/grades','成绩管理',GraduationCap,'分数 导入 Excel excel 成绩表 热力图'],['/analytics','学情分析',BarChart3],['/comments','批量评语',Sparkles],['/pathways','升学规划',Compass],['/talks','谈心谈话',MessagesSquare]]},
   {name:'家校与安全',icon:ContactRound,items:[['/parents','家校沟通',PhoneCall,'家长 联系'],['/notices','通知中心',Megaphone],['/safety','安全应急',ShieldAlert]]},
   {name:'报告与文书',icon:BookMarked,items:[['/reports','班级报告',Newspaper,'日报 周报 月报'],['/docs','行政文书',Files,'模板 材料'],['/review','期末复盘',ClipboardList]]},

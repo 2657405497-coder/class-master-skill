@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { CLASS_TIMETABLE, type CourseSlot, type TodoItem } from '@/lib/data'
 import { useStore, uid } from '@/lib/store'
 import { localDate } from '@/lib/calendar'
+import { DutySummary, WelcomeClass } from '@/components/DutySummary'
 import './home.css'
 
 const DAY='日一二三四五六'
@@ -103,18 +104,16 @@ export default function Home(){
       <div className="dateline"><CalendarDays size={15}/>{now.getFullYear()}年{now.getMonth()+1}月{now.getDate()}日<span/>星期{DAY[now.getDay()]}</div>
       <h1>{greet}，{data.classInfo.teacher?(data.classInfo.teacher.endsWith('老师')?data.classInfo.teacher:data.classInfo.teacher[0]+'老师'):'老师'}</h1>
       <p>{data.classInfo.className} · {items.some(i=>i.date<=date)?'今天有 '+items.filter(i=>i.date<=date).length+' 件事待处理':'今天暂无待办事项'}</p>
-      <div className="hero-actions"><Link to="/classroom?tab=attendance"><CalendarCheck2 size={17}/>开始点名</Link><button onClick={()=>{pick(date);show(true)}}><Plus size={17}/>新建待办</button></div>
+      <div className="hero-actions">{data.students.length?<Link to="/classroom?tab=attendance"><CalendarCheck2 size={17}/>开始点名</Link>:<Link to="/students?import=registry"><Users size={17}/>导入学籍</Link>}<button onClick={()=>{pick(date);show(true)}}><Plus size={17}/>新建待办</button></div>
     </section>
-    {!data.students.length&&<section className="homebox space-y-3"><h2 className="font-bold">开始使用工作台</h2>
-      <p className="text-sm text-slate-600">先设置班级名称，再粘贴带表头的花名册（姓名、性别、学号）。之后就能导入成绩、排座和点名。</p>
-      <div className="flex flex-wrap gap-4 text-sm font-semibold text-emerald-800"><Link to="/settings">1 班级设置 →</Link><Link to="/students">2 导入花名册 →</Link><Link to="/grades">3 导入成绩 →</Link></div>
-    </section>}
+    {!data.students.length&&<WelcomeClass/>}
     <section className="snapshot">{stats.map(([label,value,unit,Icon,color,to])=><Link key={label} to={to}><span className={'tint '+color}><Icon/></span><div><p>{label}</p><b>{value}</b><small>{unit}</small></div><ChevronRight size={16}/></Link>)}</section>
     <div className="home-lower">
       <div className="stack">
         <section className="homebox shortcuts"><div className="box-title"><h2>常用工具</h2><Link to="/docs">文书模板 <ArrowUpRight size={15}/></Link></div>
           <div className="shortcut-row">{quick.map(([name,Icon,to,color])=><Link key={name} to={to}><span className={'tint '+color}><Icon/></span>{name}</Link>)}</div>
         </section>
+        {data.students.length>0&&<DutySummary date={date}/>}
         <section className="homebox agenda" id="agenda">
           <div className="box-title"><h2>待办与提醒</h2><div className="mini-tabs"><button aria-pressed={!all} onClick={()=>toggle(false)}>今天</button><button aria-pressed={all} onClick={()=>toggle(true)}>全部</button></div><Link to="/todo">工作日志 <ChevronRight size={15}/></Link></div>
           {display.map(({key,title:label,note,icon:Icon,to,date:when,color,todo})=><div className="reminder" key={key}>

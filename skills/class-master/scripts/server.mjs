@@ -37,8 +37,18 @@ function parse(raw) {
 }
 
 // Validate fields consumed by the UI. Older snapshots may omit entire newer sections.
+const validDay = v => isText(v) && /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v
+const dutyList = rows => isList(rows, m => isObject(m) && strings(m,['studentId','role']))
+  && unique(rows.map(m=>m.studentId).filter(Boolean))
+function validWeek(r) {
+  if (!isText(r.label) || !dutyList(r.members)) return false
+  if (r.start !== undefined && !validDay(r.start)) return false
+  if (r.overrides === undefined) return true
+  return isObject(r.overrides) && Object.entries(r.overrides).every(([day,list])=>validDay(day) && r.start &&
+    day>=r.start && Date.parse(day)-Date.parse(r.start)<7*86400000 && dutyList(list))
+}
 const collections = {
-  students: r => isText(r.name) && ['gender','status','studentNo','phone','parentPhone','parentName','dorm','hometown','role','enrollDate'].every(k => r[k] === undefined || isText(r[k])),
+  students: r => isText(r.name) && ['gender','status','studentNo','schoolNo','phone','parentPhone','parentName','dorm','hometown','role','enrollDate'].every(k => r[k] === undefined || isText(r[k])),
   attendance: r => isId(r.studentId) && isText(r.date) && attendanceStates.includes(r.status),
   leaves: r => isId(r.studentId) && strings(r, ['type','start','end','status','reason']),
   conduct: r => isId(r.studentId) && strings(r, ['date','kind','category','reason']) && Number.isFinite(r.points),
@@ -51,7 +61,7 @@ const collections = {
   safetyChecks: r => strings(r, ['date','area','result','issue','deadline']) && typeof r.rectified === 'boolean',
   homework: r => strings(r, ['title','subject','deadline','createdAt']) && typeof r.done === 'boolean'
     && isList(r.missingIds, isId) && isList(r.lateIds, isId),
-  dutyGroups: r => isText(r.label) && isList(r.members, m => isObject(m) && isId(m.studentId) && isText(m.role)),
+  dutyGroups: validWeek,
   comments: r => isId(r.studentId) && strings(r, ['term','content']),
 }
 
@@ -62,6 +72,13 @@ function validate(data, legacy = false) {
     if (legacy && key !== 'students' && rows === undefined) continue
     check(isList(rows, r => isObject(r) && isId(r.id) && test(r)) && unique(rows.map(r => r.id)), 422, '数据项目不完整或编号重复：' + key)
   }
+  if (data.dormDuties !== undefined) {
+    const rows=data.dormDuties
+    check(isList(rows, r=>isObject(r) && strings(r,['dorm','role','studentId']) && validDay(r.date)) &&
+      unique(rows.map(r=>JSON.stringify([r.dorm,r.date]))),422,'宿舍值日日期重复或格式错误。')
+  }
+  const weeks=(data.dutyGroups??[]).filter(g=>g.start).map(g=>Date.parse(g.start)).sort((a,b)=>a-b)
+  check(weeks.every((d,i)=>i===0||d-weeks[i-1]>=7*86400000),422,'值日周次有重叠。')
   const p = data.seatPlan
   if (p !== null && !(legacy && p === undefined)) {
     check(isObject(p) && [p.rows, p.cols].every(v => Number.isInteger(v) && v > 0 && v <= 200)
@@ -378,7 +395,7 @@ export async function start({
       return send(res,await changeShare(body.enabled))
     }
     check(get,405,'不支持此请求方式。')
-    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'1.0',demo})
+    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'1.1',demo})
     if (pathname === '/api/timetable') {
       return send(res,scheduleFile && fs.existsSync(scheduleFile) ? parse(fs.readFileSync(scheduleFile)) : {})
     }

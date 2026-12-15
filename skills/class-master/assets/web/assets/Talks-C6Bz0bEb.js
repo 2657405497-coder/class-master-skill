@@ -1,0 +1,1 @@
+import{j as t}from"./index-xp8ip1ce.js";import{C as r}from"./ContactJournal-BGuPgcM-.js";import"./textarea-8PAIjsqA.js";import"./student-ex_Xrl03.js";import"./eye-BV_abuwG.js";import"./download-rwgmLzrU.js";import"./upload-D5zhLKiE.js";import"./content-DhWqWiFk.js";function e(){return t.jsx(r,{talk:!0})}export{e as default};

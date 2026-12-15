@@ -3,8 +3,9 @@
 export interface Student {
   id: string
   name: string
-  gender: '男' | '女'
+  gender: '男' | '女' | ''
   studentNo: string
+  schoolNo?: string // 学籍号仅供教师端核对
   phone: string
   parentName: string
   parentPhone: string
@@ -131,7 +132,7 @@ export interface SeatPlan {
   note: string
 }
 
-/** 值日轮值组：5 人 5 岗（擦黑板 1 / 扫地 2 / 拖地 1 / 倒垃圾 1） */
+/** 每周基础表和按日期单独调整的值日安排。 */
 export interface DutyMember {
   studentId: string
   role: string
@@ -141,6 +142,8 @@ export interface DutyGroup {
   id: string
   label: string // 如「第1周」
   members: DutyMember[]
+  start?: string
+  overrides?: Record<string, DutyMember[]>
 }
 
 /** 教师按学期保存的个人评语。 */
@@ -167,6 +170,7 @@ export interface AppData {
   homework: HomeworkTask[]
   seatPlan: SeatPlan | null
   dutyGroups: DutyGroup[]
+  dormDuties?: (DutyMember & {dorm:string; date:string})[]
   comments: StudentComment[]
   classInfo: { className: string; teacher: string; excusedToday?: string[]; timetable?: Record<number, CourseSlot[]> }
 }

@@ -9,13 +9,13 @@ function hash(s: string): number {
   return h
 }
 
-export default function Buddy({ id, gender, size = 48 }: { id: string; gender: '男' | '女'; size?: number }) {
+export default function Buddy({ id, gender, size = 48 }: { id: string; gender: '男' | '女' | ''; size?: number }) {
   const h = hash(id)
   const skin = SKIN[h % SKIN.length]
-  const shirt = SHIRT[(h >> 3) % SHIRT.length]
-  const hair = HAIR_COLORS[(h >> 5) % HAIR_COLORS.length]
-  const hairStyle = (h >> 7) % 3 // 男: 0 短发 1 蓬松 2 呆毛；女: 0 双马尾 1 长发 2 丸子头
-  const glasses = (h >> 9) % 5 === 0
+  const shirt = SHIRT[(h >>> 3) % SHIRT.length]
+  const hair = HAIR_COLORS[(h >>> 5) % HAIR_COLORS.length]
+  const hairStyle = (h >>> 7) % 3 // 男: 0 短发 1 蓬松 2 呆毛；女: 0 双马尾 1 长发 2 丸子头
+  const glasses = (h >>> 9) % 5 === 0
   const blush = '#F5A9A0'
 
   return (
@@ -26,7 +26,7 @@ export default function Buddy({ id, gender, size = 48 }: { id: string; gender: '
       {/* 头 */}
       <circle cx="32" cy="28" r="16" fill={skin} />
       {/* 发型 */}
-      {gender === '男' ? (
+      {gender !== '女' ? (
         <>
           {hairStyle === 0 && <path d="M16 28 C16 16 24 11 32 11 C40 11 48 16 48 28 C48 24 44 18 32 18 C20 18 16 24 16 28 Z" fill={hair} />}
           {hairStyle === 1 && <path d="M15 27 C15 14 24 9 32 9 C40 9 49 14 49 27 C46 20 40 16 32 16 C24 16 18 20 15 27 Z" fill={hair} />}

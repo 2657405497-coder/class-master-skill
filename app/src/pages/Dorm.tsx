@@ -9,8 +9,8 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Progress } from '@/components/ui/progress'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Textarea } from '@/components/ui/textarea'
-import { Plus, BedDouble, Copy } from 'lucide-react'
+import DormRoster from './DormRoster'
+import { Plus, BedDouble } from 'lucide-react'
 import { useStore, uid, today } from '@/lib/store'
 import { type Student } from '@/lib/data'
 
@@ -121,7 +121,7 @@ export default function Dorm() {
         </TabsContent>
 
         <TabsContent value="ranking" className="mt-4"><DormRanking /></TabsContent>
-        <TabsContent value="duty" className="mt-4"><DutyRoster membersByDorm={membersByDorm} /></TabsContent>
+        <TabsContent value="duty" className="mt-4"><DormRoster/></TabsContent>
       </Tabs>
 
       <Dialog open={open} onOpenChange={setOpen}>
@@ -209,50 +209,5 @@ function DormRanking() {
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-// ============ 值日表自动生成 ============
-const WEEK_DAYS = ['周一', '周二', '周三', '周四', '周五']
-
-function DutyRoster({ membersByDorm }: { membersByDorm: Map<string, { id: string; name: string }[]> }) {
-  const DORMS = useDorms()
-  const [dorm, setDorm] = useState(DORMS[0] ?? '')
-  const [result, setResult] = useState('')
-
-  const generate = () => {
-    const members = membersByDorm.get(dorm) ?? []
-    if (members.length === 0) return alert('该宿舍暂无学生，请先在花名册中分配宿舍')
-    const lines = [`${dorm} 宿舍值日表（每周轮换）`, '─'.repeat(30)]
-    WEEK_DAYS.forEach((day, i) => {
-      const m = members[i % members.length]
-      lines.push(`${day}：${m.name}（扫地拖地、垃圾清运、桌面整理）`)
-    })
-    lines.push(`周末大扫除：全员参与（门窗玻璃、阳台、床底卫生死角）`)
-    lines.push('', '要求：当日值日生离开宿舍前完成打扫，寝室长检查签字。')
-    setResult(lines.join('\n'))
-  }
-
-  return (
-    <Card>
-      <CardContent className="p-4 space-y-4">
-        <div className="flex gap-3 items-center flex-wrap">
-          <Select value={dorm} onValueChange={setDorm}>
-            <SelectTrigger className="w-36"><SelectValue /></SelectTrigger>
-            <SelectContent>{DORMS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
-          </Select>
-          <Button onClick={generate}>生成值日表</Button>
-          <span className="text-xs text-slate-400">按宿舍成员自动轮换排班，生成后可直接复制张贴或发群</span>
-        </div>
-        {result && (
-          <div className="space-y-2">
-            <Textarea rows={10} value={result} readOnly className="font-mono text-sm" />
-            <Button variant="outline" size="sm" onClick={() => { navigator.clipboard.writeText(result); alert('已复制到剪贴板') }}>
-              <Copy className="h-4 w-4 mr-1" />复制
-            </Button>
-          </div>
-        )}
-      </CardContent>
-    </Card>
   )
 }

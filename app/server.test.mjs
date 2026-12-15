@@ -78,7 +78,7 @@ const post=(route,value,headers={})=>fetch(route,{method:'POST',headers:{'Conten
 test('教师使用本机静态页面、课程表、健康检查和原始数据',async t=>{
   const {get,url,read,file,scheduleFile,schedule}=await fixture(t)
   const raw=fs.readFileSync(file,'utf8')
-  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'1.0',demo:false})
+  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'1.1',demo:false})
   assert.deepEqual(await (await get('/api/timetable')).json(),schedule)
   fs.unlinkSync(scheduleFile)
   assert.deepEqual(await (await get('/api/timetable')).json(),{})
@@ -265,4 +265,26 @@ test('重新开启、手动关闭和到期均会废止旧令牌；无网卡时�
   const isolated=await fixture(t,{addresses:()=>[]})
   assert.equal((await isolated.setShare(true)).status,503)
   assert.deepEqual(await (await isolated.get('/api/share')).json(),{enabled:false,urls:[]})
+})
+
+test('值日表和学籍字段随教师数据保存，班干部端不可见，错误日期和重复岗位人员无法写入',async t=>{
+  const {read,submit,mobile}=await fixture(t)
+  const {data,tag}=await read()
+  data.students[0].schoolNo='SYNTHETIC-REGISTRY'
+  const member=(id)=>({studentId:id,role:'图书角'})
+  data.dutyGroups=[{id:'week',label:'示例',start:day,members:[member('a'),member('')],overrides:{[tomorrow]:[member('b')]}}]
+  data.dormDuties=[{dorm:'示例宿舍',date:day,...member('a')}]
+  assert.equal((await submit(data,tag)).status,200)
+  const saved=await read()
+  assert.deepEqual(saved.data,data)
+  const {view}=await mobile()
+  assert.deepEqual(view.dutyGroups,[])
+  assert.equal(view.dormDuties,undefined)
+  assert.equal(view.students[0].schoolNo,undefined)
+  for(const patch of [{overrides:{[yesterday]:[]}}, {start:'2026-02-31'}, {members:[member('a'),member('a')]}]){
+    const bad=structuredClone(data)
+    Object.assign(bad.dutyGroups[0],patch)
+    assert.equal((await submit(bad,saved.tag)).status,422)
+  }
+  assert.deepEqual((await read()).data,data)
 })

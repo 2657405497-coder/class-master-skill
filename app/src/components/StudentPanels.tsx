@@ -32,7 +32,7 @@ export function StudentModal({ title, subtitle, children, onClose, wide, lock }:
 export function EditStudent({ initial, dorms, onClose }: { initial?: Student; dorms: string[]; onClose: Close }) {
   const { data, setData } = useStore()
   const [form, setForm] = useState<Form>(initial ?? {
-    name: '', studentNo: '', gender: '男', status: '在读', role: '', phone: '', parentPhone: '', parentName: '',
+    name: '', studentNo: '', gender: '', status: '在读', role: '', phone: '', parentPhone: '', parentName: '',
     dorm: '待分配', enrollDate: today(), hometown: '',
   })
   const [error, setError] = useState('')
@@ -42,7 +42,7 @@ export function EditStudent({ initial, dorms, onClose }: { initial?: Student; do
   )
   const menu = (key: keyof Form, label: string, options: readonly string[]) => (
     <label>{label}<select value={form[key] || ''} onChange={e => setForm({ ...form, [key]: e.target.value })}>
-      {options.map(value => <option key={value} value={value}>{value}</option>)}
+      {options.map(value => <option key={value} value={value}>{value||'未登记'}</option>)}
     </select></label>
   )
   function save() {
@@ -51,7 +51,9 @@ export function EditStudent({ initial, dorms, onClose }: { initial?: Student; do
     if (data.students.some(s => s.id !== initial?.id && normalizedNo(s.studentNo) === normalizedNo(studentNo))) {
       return setError('此学号已在花名册中，请核对后再保存。')
     }
-    const student = { ...form, dorm:form.dorm.trim()||'待分配', name, studentNo, id: initial?.id ?? uid() }
+    const schoolNo=form.schoolNo?.trim()||''
+    if(schoolNo && data.students.some(s=>s.id!==initial?.id && normalizedNo(s.schoolNo||'')===normalizedNo(schoolNo)))return setError('学籍号重复，请先核对。')
+    const student = { ...form, schoolNo, dorm:form.dorm.trim()||'待分配', name, studentNo, id: initial?.id ?? uid() }
     setData(prev => ({
       ...prev, students: initial ? prev.students.map(s => s.id === student.id ? student : s) : [...prev.students, student],
     }))
@@ -62,11 +64,11 @@ export function EditStudent({ initial, dorms, onClose }: { initial?: Student; do
       <form autoComplete="off" onSubmit={e => { e.preventDefault(); save() }}>
         <div className="people-fields">
           {field('name', '姓名 *')}{field('studentNo', '学号 *')}
-          {menu('gender', '性别', ['男', '女'])}{menu('status', '学籍状态', STATUSES)}
+          {menu('gender', '性别', ['', '男', '女'])}{menu('status', '学籍状态', STATUSES)}
           <label>宿舍<Input list="dorm-choices" value={form.dorm} placeholder="输入宿舍号或选走读" onChange={e=>setForm({...form,dorm:e.target.value})}/><datalist id="dorm-choices">{dorms.map(v=><option key={v} value={v}/>)}</datalist></label>{field('role', '班级职务')}
           {field('phone', '学生电话', 'tel')}{field('hometown', '籍贯')}
           {field('parentName', '家长姓名')}{field('parentPhone', '家长电话', 'tel')}
-          {field('enrollDate', '入学日期', 'date')}
+          {field('enrollDate', '入学日期', 'date')}{field('schoolNo','学籍号（选填）')}
         </div>
         {error && <p role="alert" className="mt-3 text-rose-700">{error}</p>}
         <DialogFooter className="mt-5"><Button type="button" variant="outline" onClick={onClose}>取消</Button><Button type="submit">保存学生</Button></DialogFooter>
@@ -92,7 +94,7 @@ export function ExportRoster({ students, scope, onClose }: { students: Student[]
         <label className="people-choice"><input type="radio" name="scope" checked={!full} onChange={() => setFull(false)} />
           <span><b>日常名单</b><small>姓名、性别、学号、宿舍、状态、职务和入学日期</small></span></label>
         <label className="people-choice"><input type="radio" name="scope" checked={full} onChange={() => setFull(true)} />
-          <span><b>完整名单</b><small>另含学生电话、家长姓名与电话、籍贯。请妥善保存。</small></span></label>
+          <span><b>完整名单</b><small>另含学籍号、学生电话、家长姓名与电话、籍贯。请妥善保存。</small></span></label>
       </div>
       <DialogFooter><Button variant="outline" onClick={onClose}>取消</Button><Button onClick={() => {
         download(students, (full ? '完整花名册_' : '日常花名册_') + today(), full)
@@ -189,7 +191,7 @@ export function StudentProfile({ student: s, onClose, onEdit }: { student: Stude
     ['成绩记录', grades.length], ['谈心谈话', talks.length], ['家校联系', contacts.length],
   ]
   const info = [
-    ['性别', s.gender], ['宿舍', s.dorm], ['入学日期', s.enrollDate], ['学生电话', show ? s.phone : maskedPhone(s.phone)],
+    ['学籍号', show?s.schoolNo:s.schoolNo&&('•••• '+s.schoolNo.slice(-4))], ['性别', s.gender], ['宿舍', s.dorm], ['入学日期', s.enrollDate], ['学生电话', show ? s.phone : maskedPhone(s.phone)],
     ['家长', show ? s.parentName : s.parentName && s.parentName.slice(0, 1) + '••'],
     ['家长电话', show ? s.parentPhone : maskedPhone(s.parentPhone)], ['籍贯', show ? s.hometown : s.hometown && '已隐藏'],
   ]

@@ -1,4 +1,4 @@
 interface:
   display_name: "班主任工作台"
-  short_description: "在本机整理班级成绩、生成 Excel 热力图，管理考勤与班级文书"
+  short_description: "从学籍表建班，安排值日与替班，生成成绩热力图，管理考勤与文书"
   default_prompt: "用 $class-master 启动虚拟班级，带我试一遍成绩导入、热力图和 Excel 导出。"

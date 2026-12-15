@@ -45,7 +45,8 @@ async function main(){
     demo:{type:'boolean'},check:{type:'boolean'},'no-open':{type:'boolean'},
     page:{type:'string'},help:{type:'boolean',short:'h'}
   }})
-  const pages=['home','classroom','students','grades','analytics','settings','docs','attendance','reports','homework','comments','seats','notices','todo','talks','parents','leave','dorm','conduct','keydates','review','dashboard','pathways','safety']
+  const shortcuts={registry:'students?import=registry',duty:'seats?tab=duty'}
+  const pages=[...Object.keys(shortcuts),'home','classroom','students','grades','analytics','settings','docs','attendance','reports','homework','comments','seats','notices','todo','talks','parents','leave','dorm','conduct','keydates','review','dashboard','pathways','safety']
   if(v.help) return console.log('node workbench.mjs [--demo] [--page 页面] [--no-open] [--check]\n'+pages.join(', '))
   if(Number(process.versions.node.split('.')[0])<22)throw Error('请安装 Node.js 22 或更高版本。')
   if(v.page&&!pages.includes(v.page))throw Error('页面名称无效，请用 --help 查看。')
@@ -61,7 +62,9 @@ async function main(){
     catch(e) {
       if(e.code!=='EADDRINUSE'||check)throw e
       const status=await fetch('http://127.0.0.1:'+port+'/api/health',{redirect:'error',signal:AbortSignal.timeout(2500)}).then(r=>r.json()).catch(()=>null)
-      if(status?.app!=='class-master-skill'||status?.version!=='1.0'||status?.demo!==demo)
+      if(status?.app==='class-master-skill'&&status?.version!=='1.1')
+        throw Error('旧版工作台仍在运行。请先保存资料、导出文书草稿，关闭旧版启动窗口后再打开新版。')
+      if(status?.app!=='class-master-skill'||status?.version!=='1.1'||status?.demo!==demo)
         throw Error('端口 '+port+' 已被其他服务占用。请检查后重试。')
     }
     const base='http://127.0.0.1:'+(instance?.port??port)
@@ -81,7 +84,7 @@ async function main(){
       instance.close()
       return console.log('自检通过。只使用临时'+(demo?'演示':'空白')+'数据。')
     }
-    const url=base+'/'+(page==='home'?'':page)
+    const url=base+'/'+(page==='home'?'':shortcuts[page]??page)
     console.log((demo?'演示班（请勿录入真实信息）':'班主任工作台')+'  '+url)
     if(instance){
       console.log('数据文件夹  '+dataDir+'\n请保留本窗口。退出前等页面显示“已存至本机”，按 Ctrl+C 停止服务。')

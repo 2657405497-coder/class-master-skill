@@ -1,4 +1,7 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
+import { toast } from 'sonner'
+import { dutyForDate, weekDates } from '@/lib/duty'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -23,7 +26,16 @@ export default function Leave() {
     .filter((l) => l.status === tab)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 
+  function dutyConflict(l: LeaveRequest){
+    return data.dutyGroups.flatMap(g=>g.start?weekDates(g.start):[])
+      .filter(day=>day>=l.start&&day<=l.end&&dutyForDate(data.dutyGroups,day)?.some(m=>m.studentId===l.studentId)).sort()
+  }
   const decide = (id: string, status: '已批准' | '已驳回') => {
+    const leave=data.leaves.find(l=>l.id===id)
+    if(leave && status==='已批准'&&dutyConflict(leave).length){
+      toast('假期与卫生值日重叠，可在「已批准」中安排替班。')
+      setTab('已批准')
+    }
     setData((prev) => ({ ...prev, leaves: prev.leaves.map((l) => (l.id === id ? { ...l, status } : l)) }))
   }
 
@@ -65,6 +77,7 @@ export default function Leave() {
         {list.length === 0 && <Card><CardContent className="p-8 text-center text-slate-400 text-sm">暂无「{tab}」的请假申请</CardContent></Card>}
         {list.map((l) => {
           const st = studentById(l.studentId)
+          const daysOnDuty=l.status==='已驳回'?[]:dutyConflict(l)
           return (
             <Card key={l.id}>
               <CardContent className="p-4 flex flex-col sm:flex-row items-start gap-4">
@@ -79,6 +92,9 @@ export default function Leave() {
                   <p className="text-xs text-slate-400 mt-1.5">
                     {l.start} 至 {l.end}（共 {days(l)} 天） · 提交于 {l.createdAt}
                   </p>
+                  {daysOnDuty.length>0&&<Link to={'/seats?tab=duty&date='+daysOnDuty[0]} className="mt-2 inline-block text-sm font-semibold text-amber-800">
+                    {daysOnDuty[0].slice(5)} 起有 {daysOnDuty.length} 天值日与假期重叠 · {l.status==='已批准'?'安排替班':'查看值日'} →
+                  </Link>}
                 </div>
                 {l.status === '待审批' && (
                   <div className="flex gap-2 shrink-0">
