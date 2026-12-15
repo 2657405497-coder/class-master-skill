@@ -1,0 +1,25 @@
+# Private class records, backups and teacher documents
+data/
+.class-master/
+backups*/
+data.json
+timetable.json
+snapshot-*.json
+*备份*.json
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.doc
+*.docx
+*.pdf
+*.zip
+*.log
+.env*
+*.pem
+*.key
+node_modules/
+app/dist/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
