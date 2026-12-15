@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+skills/class-master/assets/web/** linguist-generated=true
+skills/class-master/scripts/scores.cjs linguist-generated=true
+*.png binary

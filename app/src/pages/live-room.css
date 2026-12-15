@@ -1,0 +1,90 @@
+.cr-studio { padding:14px; gap:12px }
+.rr-stage { position:relative; isolation:isolate; --rr-light:.55; min-width:0; background:#f8f8f5; border-radius:12px; overflow:hidden }
+.rr-stage:focus-visible { outline:none }
+.rr-dock,.rr-group,.rr-icon,.rr-draw,.rr-tally { display:flex; align-items:center; gap:8px }
+.rr-dock { padding:9px 13px; justify-content:space-between; flex-wrap:wrap; gap:9px; background:#f4f4ef; font-size:13px }
+.rr-icon,.rr-draw { color:#41584d; font-weight:550; min-height:34px; padding:6px 10px; border-radius:8px; justify-content:center; white-space:nowrap }
+.rr-draw { background:#215f50; color:white; box-shadow:0 2px 3px #00342111; padding-inline:14px }
+.rr-draw.stop { background:#c34f30 }
+.rr-draw:hover { background:#143f35 }
+.rr-icon:hover:not(:disabled) { background:#e4e7df }
+.rr-group { flex-wrap:wrap; gap:5px }
+.rr-tally { margin-left:6px; color:#395247; gap:7px; font-weight:600; flex-wrap:wrap }
+.rr-tally i { font-size:12px; font-style:normal; font-weight:400; color:#596861 }
+.rr-wrap { min-width:0; width:100%; overflow:auto hidden; background:#e9b976; scrollbar-width:thin }
+.rr-world { position:relative; overflow:hidden; isolation:isolate }
+.rr-wall,.rr-back,.rr-floor,.rr-dust,.rr-ground,.rr-defs,.rr-world:after { position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none }
+.rr-defs { height:0 }
+.rr-ground { bottom:0; height:auto }
+.rr-world:after { content:''; z-index:3; box-shadow:inset 0 -12px 46px #7b3d1b29; background:linear-gradient(105deg,#fff8d53d,transparent 35%); transition:background 2s }
+.rr-stage[data-light=night] { --rr-light:.05 }
+.rr-stage[data-light=night] .rr-world:after { background:radial-gradient(ellipse 65% 92% at 48% 5%,#fff5ad14,transparent 55%,#191d5238 120%); box-shadow:inset 0 0 55px #24306135 }
+.rr-stage[data-light=sunset] { --rr-light:.76 }
+.rr-stage[data-light=sunset] .rr-world:after { background:linear-gradient(118deg,#ffe69b47,transparent 38%,#a6532a0d) }
+.rr-stage[data-light=dawn] .rr-world:after { background:linear-gradient(118deg,#fff6b95e,transparent 45%) }
+.rr-rays { opacity:var(--rr-light); animation:rr-light 24s ease-in-out infinite alternate }
+.rr-writing { position:absolute; left:50%; transform:translate(-50%,-50%); top:40%; width:35%; color:#fffbe8; text-align:center; line-height:1.21; text-shadow:0 2px 2px #112e2244 }
+.rr-writing small { display:block; font-size:clamp(9px,.49em,16px); color:#deecd3; font-weight:450; margin-bottom:.32em }
+.rr-writing strong { font-family:"KaiTi","STKaiti","Microsoft YaHei",sans-serif; display:block; letter-spacing:.05em; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.rr-writing .rr-picked { color:#ffeb95; letter-spacing:.1em }
+.rr-seat { position:absolute; transform:translateX(-50%); transition:top .28s,left .28s }
+.rr-seat>.cr-desk,.rr-seat>.cr-desk:not(:disabled):hover {
+  display:block; position:absolute; inset:0; width:100%; height:100%; min-height:0; background:none;
+  border:0; padding:0; border-radius:10px; box-shadow:none; transition:transform .18s ease,filter .18s;
+}
+.rr-pupil { width:100%; height:auto; overflow:visible; position:absolute; inset:0 }
+.rr-seat b { position:absolute; display:block; top:77%; left:50%; transform:translate(-50%,-50%); color:#4f3522; font-size:var(--rr-name); line-height:1; font-weight:680; white-space:nowrap; max-width:56%; text-overflow:ellipsis; overflow:hidden }
+.rr-seat .cr-desk small { position:absolute; font-size:clamp(10px,calc(var(--rr-name) * .77),12px); line-height:1.35; right:-6%; top:7%; padding:2px 3px; color:var(--cr-ink,#67573d); background:var(--cr-tone,#fffbef); border-radius:6px; box-shadow:0 2px 4px #623a2720 }
+.rr-daily .cr-desk:not([data-status]) small,.rr-daily .cr-desk[data-status="出勤"] small,.rr-full .cr-desk small { display:none }
+.rr-seat:hover,.rr-seat:focus-within { z-index:5 }
+.rr-seat>.cr-desk:not(:disabled):hover,.rr-seat>.cr-desk:focus-visible { transform:translateY(-4px) scale(1.04); filter:drop-shadow(1px 5px 4px #72411240) }
+.rr-seat>.cr-desk:not(:disabled):hover b,.rr-seat>.cr-desk:focus-visible b { color:#b44523 }
+.rr-seat .cr-desk:disabled { opacity:.8 }
+.rr-seat.rr-drawn:not(.rr-active) b:before { content:'✓'; color:#226444; margin-right:2px }
+.rr-seat.rr-active { z-index:6 }
+.rr-active .cr-desk { filter:drop-shadow(0 0 6px #ffffbe) drop-shadow(0 0 10px #ffa800); transform:translateY(-2px) scale(1.08) }
+.rr-active .cr-desk b { color:#fff; background:#a64120; border-radius:4px; width:56%; padding:3px 0 }
+.rr-chosen .cr-desk { animation:rr-pop .5s ease-out both }
+.rr-burst { color:#fff6a5; position:absolute; right:5%; top:-5%; font-size:29px; text-shadow:0 0 5px #e86923; pointer-events:none; animation:rr-shine 1.4s ease-in-out infinite alternate }
+.rr-head,.rr-eyes,.rr-curtain,.rr-sprig,.rr-canopy { transform-box:fill-box; transform-origin:center bottom }
+.rr-head { animation:rr-head 11s ease-in-out var(--phase) infinite }
+.rr-eyes { transform-origin:center; animation:rr-blink 6s ease-in-out var(--phase) infinite }
+.rr-cloud { animation:rr-cloud 27s linear infinite alternate }
+.rr-sprig,.rr-canopy { animation:rr-sway 7s ease-in-out var(--phase,0s) infinite alternate }
+.rr-curtain { transform-origin:center top; animation:rr-sway 5.8s ease-in-out infinite alternate-reverse }
+.rr-dust i { position:absolute; width:3px; height:3px; background:#fffede; box-shadow:0 0 4px 1px #fff7bc; border-radius:50%; animation:rr-float 12s ease-in-out infinite; opacity:0 }
+.rr-foot { padding:9px 14px; color:#695f4a; font-size:12px }
+.rr-stage.rr-full { position:fixed; z-index:100; inset:0; border:0; display:flex; flex-direction:column; border-radius:0; height:100dvh; width:100%; background:#183d34; overflow-y:auto }
+.rr-full .rr-dock { flex:none; position:sticky; top:0; z-index:10; background:#fffdf6 }
+.rr-full .rr-wrap { flex:none; margin:auto 0 }
+.rr-full .rr-seat { pointer-events:none }
+.rr-full .rr-foot { color:white }
+.rr-still * { transition:none!important; animation:none!important }
+@keyframes rr-sway { from{transform:rotate(-1deg)} to{transform:rotate(2.5deg)} }
+@keyframes rr-head { 0%,39%,63%,100%{transform:translateY(0)} 51%{transform:rotate(-4deg) translateY(1.4px)} 88%{transform:rotate(2deg)} }
+@keyframes rr-blink { 0%,39%,42%,100%{transform:scaleY(1)} 40.5%{transform:scaleY(.1)} }
+@keyframes rr-cloud { to{transform:translateX(-32px)} }
+@keyframes rr-shine { to{transform:rotate(25deg) scale(1.1)} }
+@keyframes rr-float { 0%{opacity:0;transform:translate3d(-10px,30px,0)} 52%{opacity:.72} 100%{opacity:0;transform:translate3d(38px,-22px,0)} }
+@keyframes rr-light { from{transform:translateX(-20px)} to{transform:translateX(18px)} }
+@keyframes rr-pop { 0%{transform:scale(1)} 50%{transform:translateY(-8px) scale(1.18)} 100%{transform:translateY(-3px) scale(1.08)} }
+@container class-page (max-width:760px) {
+  .rr-icon span {display:none}
+  .rr-icon {padding:6px}
+  .cr-studio {padding:9px}
+  .rr-dock {padding:6px;gap:4px}
+  .rr-tally {font-size:12px;margin-left:0;line-height:1.15;align-items:start;gap:3px}
+  .rr-writing {width:46%}
+  .rr-draw {padding:7px 9px}
+  .rr-seat .cr-desk small {font-size:10px;top:3%;padding:1px 2px}
+  .cr-studio .cr-heading {gap:8px}
+}
+@container class-page (max-width:480px) {
+  .rr-tally { flex-direction:column }
+  .rr-tally i {font-size:10px}
+  .rr-stage .rr-group {gap:4px}
+  .rr-writing {width:46%}
+}
+@media (prefers-reduced-motion:reduce) { .rr-stage * { animation:none!important; transition:none!important } }
+.rr-wave {transform-box:fill-box;transform-origin:bottom center;animation:rr-wave 8s ease var(--phase) infinite}
+@keyframes rr-wave {0%,24%,100%{transform:rotate(0deg)} 6%,18%{transform:rotate(-20deg)} 12%{transform:rotate(15deg)}}
