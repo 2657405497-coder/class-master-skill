@@ -48,7 +48,7 @@ function validWeek(r) {
     day>=r.start && Date.parse(day)-Date.parse(r.start)<7*86400000 && dutyList(list))
 }
 const collections = {
-  students: r => isText(r.name) && ['gender','status','studentNo','schoolNo','phone','parentPhone','parentName','dorm','hometown','role','enrollDate'].every(k => r[k] === undefined || isText(r[k])),
+  students: r => isText(r.name) && ['gender','status','studentNo','schoolNo','phone','parentPhone','parentName','dorm','hometown','role','enrollDate','sourceClass','major','admissionYear','admissionSeason','level','duration','priorEducation','graduationSchool','birthDate','ethnicity','interests'].every(k => r[k] === undefined || isText(r[k])),
   attendance: r => isId(r.studentId) && isText(r.date) && attendanceStates.includes(r.status),
   leaves: r => isId(r.studentId) && strings(r, ['type','start','end','status','reason']),
   conduct: r => isId(r.studentId) && strings(r, ['date','kind','category','reason']) && Number.isFinite(r.points),
@@ -395,7 +395,7 @@ export async function start({
       return send(res,await changeShare(body.enabled))
     }
     check(get,405,'不支持此请求方式。')
-    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'1.1',demo})
+    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'1.2',demo})
     if (pathname === '/api/timetable') {
       return send(res,scheduleFile && fs.existsSync(scheduleFile) ? parse(fs.readFileSync(scheduleFile)) : {})
     }

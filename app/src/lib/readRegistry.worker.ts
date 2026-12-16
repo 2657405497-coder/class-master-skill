@@ -1,6 +1,6 @@
 // Keep Excel decoding away from the UI. Only read saved formula values.
 import { read, SSF, type CellObject } from 'xlsx'
-import type { RegistrySheet } from './registry'
+import { redactSchoolRows, type RegistrySheet } from './registry.ts'
 
 function cellText(cell: CellObject | undefined, date1904: boolean): string {
   if (!cell) return ''
@@ -58,7 +58,7 @@ export function parseRegistryWorkbook(bytes: ArrayBuffer): RegistrySheet[] {
       while (rows.length < r) rows.push([])
       rows.push(cells)
     })
-    if (rows.length) sheets.push({ name, rows, formulas })
+    if (rows.length) sheets.push({ name, rows: redactSchoolRows(rows), formulas })
   }
   if (!sheets.length) throw Error('没有可读取的工作表，请确认数据在可见的工作表中。')
   return sheets

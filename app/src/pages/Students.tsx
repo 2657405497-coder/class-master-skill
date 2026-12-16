@@ -19,6 +19,10 @@ export default function Students() {
   const [kw, search] = useState('')
   const [status, setStatus] = useState('')
   const [dorm, setDorm] = useState('')
+  const [major, setMajor] = useState('')
+  const [sourceClass, setSourceClass] = useState('')
+  const majors = useMemo(() => [...new Set(data.students.map(s=>s.major).filter(Boolean))], [data.students])
+  const classes = useMemo(() => [...new Set(data.students.map(s=>s.sourceClass).filter(Boolean))], [data.students])
   const [order, setOrder] = useState('')
   const [selection, select] = useState<Set<string>>(new Set())
   const [panel, display] = useState<Panel>('')
@@ -37,17 +41,18 @@ export default function Students() {
   const list = useMemo(() => {
     const terms = kw.toLowerCase().trim().split(/\s+/)
     const people = data.students.filter(s => (!status || s.status === status) && (!dorm || s.dorm === dorm) &&
-      terms.every(term => [s.name, s.studentNo, s.schoolNo||'', s.dorm, s.role].join(' ').toLowerCase().includes(term)))
+      (!major || s.major === major) && (!sourceClass || s.sourceClass === sourceClass) &&
+      terms.every(term => [s.name, s.studentNo, s.schoolNo||'', s.dorm, s.role, s.major, s.sourceClass].join(' ').toLowerCase().includes(term)))
     if (order === 'name' || order === 'studentNo' || order === 'dorm') {
       const collator = new Intl.Collator('zh-CN', { numeric: true })
       people.sort((a, b) => collator.compare(a[order], b[order]))
     }
     return people
-  }, [data.students, kw, status, dorm, order])
+  }, [data.students, kw, status, dorm, order, major, sourceClass])
   const selected = list.filter(s => selection.has(s.id))
   const all = selected.length > 0 && selected.length === list.length
   const matching = (rows: Student[]) => rows.map(s => s.id)
-  const changed = Boolean(status || dorm || kw)
+  const changed = Boolean(status || dorm || kw || major || sourceClass)
   const counts = (filter: string) => data.students.filter(s => !filter || s.status === filter).length
   const focus = (id = '') => {
     const next = new URLSearchParams(params)
@@ -56,7 +61,7 @@ export default function Students() {
     setParams(next, { replace: !id })
   }
   const filterChanged = () => { select(new Set()); setMessage('') }
-  const reset = () => { search(''); setStatus(''); setDorm(''); filterChanged() }
+  const reset = () => { search(''); setStatus(''); setDorm(''); setMajor(''); setSourceClass(''); filterChanged() }
   function open(next: Panel, ids = matching(selected)) {
     setTargets(ids)
     setAgree(false)
@@ -107,7 +112,7 @@ export default function Students() {
             <button key={value} aria-pressed={status === value} onClick={() => { setStatus(value); filterChanged() }}>
               {value || '全部'} <span>{counts(value)}</span>
             </button>)}</div>
-          <label className="people-search"><Search size={16} /><Input aria-label="搜索学生" type="search" value={kw} placeholder="姓名、学号、学籍号或宿舍"
+          <label className="people-search"><Search size={16} /><Input aria-label="搜索学生" type="search" value={kw} placeholder="姓名、学号、专业或宿舍"
             onChange={e => { search(e.target.value); filterChanged() }} /></label>
           <select value={dorm} aria-label="按宿舍筛选" onChange={e => { setDorm(e.target.value); filterChanged() }}>
             <option value="">所有宿舍</option>{dorms.map(d => <option key={d}>{d}</option>)}
@@ -116,6 +121,16 @@ export default function Students() {
             <option value="">原始顺序</option><option value="studentNo">按学号</option><option value="name">按姓名</option><option value="dorm">按宿舍</option>
           </select>
         </div>
+        {(majors.length>0 || classes.length>0 || major || sourceClass) && <div className="registry-filter">
+          <strong>学籍分组</strong>
+          {!!(majors.length || major) && <select aria-label="按专业筛选" value={major} onChange={e=>{setMajor(e.target.value);filterChanged()}}>
+            <option value="">全部专业</option>{majors.map(m=><option key={m} value={m}>{m}</option>)}
+          </select>}
+          {!!(classes.length || sourceClass) && <select aria-label="按来源班级筛选" value={sourceClass} onChange={e=>{setSourceClass(e.target.value);filterChanged()}}>
+            <option value="">全部来源班级</option>{classes.map(m=><option key={m} value={m}>{m}</option>)}
+          </select>}
+          <span>{majors.length} 个专业，{classes.length} 个来源班级</span>
+        </div>}
         {(changed || selected.length > 0) && <div className="people-selection">
           <b>匹配 {list.length} 人{selected.length > 0 && '，已选 ' + selected.length + ' 人'}</b>
           {changed && <button onClick={reset}>重置筛选</button>}
@@ -128,7 +143,7 @@ export default function Students() {
         <div className="person-row person-head">
           <input type="checkbox" checked={all} ref={el => { if (el) el.indeterminate = !all && !!selected.length }}
             onChange={() => select(new Set(all ? [] : matching(list)))} disabled={!list.length} aria-label="全选当前列表" />
-          <span>学生 / 学号</span><span>性别</span><span>班级职务</span><span>住宿</span><span>家长电话</span><span>状态</span><span>操作</span>
+          <span>学生 / 学号</span><span>性别</span><span>{majors.length?'专业 / 职务':'班级职务'}</span><span>住宿</span><span>家长电话</span><span>状态</span><span>操作</span>
         </div>
         {list.map(s => <div className="person-row" key={s.id} data-selected={selection.has(s.id)}>
           <input type="checkbox" checked={selection.has(s.id)} onChange={() => toggle(s.id)} aria-label={'选择' + s.name} />
@@ -136,7 +151,7 @@ export default function Students() {
             <span className="person-avatar" aria-hidden>{s.name.slice(0, 1)}</span>
             <span><b>{s.name}</b><small>{s.studentNo}</small></span>
           </button>
-          <span>{s.gender||'—'}</span><span>{s.role || '—'}</span>
+          <span>{s.gender||'—'}</span><span className="roster-major" title={s.sourceClass}>{s.major && <b>{s.major}</b>}{s.role || (!s.major && '—')}</span>
           <select value={s.dorm || '待分配'} aria-label={s.name + '宿舍'} onChange={e => changeDorm(s, e.target.value)}>
             {dorms.map(d => <option key={d}>{d}</option>)}
           </select>

@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle, ArrowLeft, Check, ChevronDown, ChevronLeft, ChevronRight, ClipboardPaste,
-  Download, FileSpreadsheet, FolderOpen, LoaderCircle, Settings2, ShieldCheck, Upload,
+  Download, FileSpreadsheet, FolderOpen, GraduationCap, LoaderCircle, Merge, Settings2, ShieldCheck, Upload,
 } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useStore, uid } from '@/lib/store'
 import { downloadBlob } from '@/lib/gradeView'
 import { CLASS_NAME, type Student } from '@/lib/data'
 import {
-  applyRegistry, detectRegistry, parseRegistryText, planRegistry, registryClasses,
-  registryFields, registryTemplate, type RegistryMap, type RegistrySheet,
+  applyRegistry, blockedRegistryHeader, detectRegistry, isSchoolHeader, parseRegistryText,
+  planRegistry, registryClasses, registryFields, registryTemplate, schoolHeaders, schoolTemplate,
+  type RegistryField, type RegistryMap, type RegistrySheet,
 } from '@/lib/registry'
 import './registry.css'
 
@@ -21,6 +22,10 @@ const shorten = (s: string, n = 32) => s.length > n ? s.slice(0, n) + '…' : s
 const safeLabel = (s: string) => shorten(s.replace(/\d{7,}/g, '••••'))
 const hide = (s?: string) => !s ? '—' : s.length <= 4 ? '••••' : '••••' + s.slice(-4)
 const numberLabel = (s: string) => s.length >= 14 ? hide(s) : s
+const contactLabel = (s: string) => s ? safeLabel(s).slice(0, 1) + '＊＊' : '—'
+const schoolTitles: Partial<Record<RegistryField, string>> = {
+  phone: '学生联系电话', parentName: '家庭联系人姓名', parentPhone: '家庭联系人电话', className: '来源班级',
+}
 
 function letter(index: number) {
   let out = ''
@@ -82,10 +87,14 @@ function SelectFile({ onRead, onClose, paste, setPaste }: {
       })
       if (controller.signal.aborted) return
       if (!result.sheets?.length) return setError(result.error || '没有找到可读取的工作表。')
-      const index = result.sheets.findIndex(sheet => {
+      // Prefer a populated full-time registry to cover pages and auxiliary lists.
+      let index = -1
+      for (const [i, sheet] of result.sheets.entries()) {
         const { header, map } = detectRegistry(sheet.rows)
-        return header >= 0 && (map.name ?? -1) >= 0 && header + 1 < sheet.rows.length
-      })
+        if (header < 0 || (map.name ?? -1) < 0 || header + 1 >= sheet.rows.length) continue
+        if (isSchoolHeader(sheet.rows[header])) { index = i; break }
+        if (index < 0) index = i
+      }
       onRead({ fileName: file.name, sheets: result.sheets, index: Math.max(0, index) })
     } catch {
       if (!controller.signal.aborted) setError('读取失败，请检查文件是否损坏或加密，或另存为 .xlsx 后重试。')
@@ -95,10 +104,13 @@ function SelectFile({ onRead, onClose, paste, setPaste }: {
     }
   }
 
-  async function template() {
+  async function template(school: boolean) {
     setError('')
     setBusy('正在准备模板…')
-    try { downloadBlob(await registryTemplate(), '学生学籍导入模板') }
+    try {
+      if (school) downloadBlob(await schoolTemplate(), '全日制学籍信息批量导入模板（工作台表头版）')
+      else downloadBlob(await registryTemplate(), '学生学籍导入模板')
+    }
     catch { setError('模板生成失败，请重试。') }
     finally { setBusy('') }
   }
@@ -110,7 +122,7 @@ function SelectFile({ onRead, onClose, paste, setPaste }: {
           <button aria-pressed={!textMode} disabled={!!busy} onClick={() => { setTextMode(false); setError('') }}><FileSpreadsheet />上传表格</button>
           <button aria-pressed={textMode} disabled={!!busy} onClick={() => { setTextMode(true); setError('') }}><ClipboardPaste />粘贴名单</button>
         </div>
-        <button className="ri-link" disabled={!!busy} onClick={template}><Download />下载学籍模板</button>
+        <button className="ri-link" disabled={!!busy} onClick={() => template(false)}><Download />下载学籍模板</button>
       </div>
       <input type="file" hidden ref={input} aria-label="选择学籍文件" accept=".xlsx,.xls,.csv,.txt,.tsv"
         onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void load(file) }} />
@@ -129,14 +141,21 @@ function SelectFile({ onRead, onClose, paste, setPaste }: {
             void load(e.dataTransfer.files[0])
           }}>
           <span><FolderOpen size={29} /></span>
-          <strong>把学校导出的学籍表拖到这里</strong>
+          <strong>把全日制学籍表或通用名单拖到这里</strong>
           <p>支持 .xlsx、.xls（20 MB 以内）和 CSV（2 MB 以内）</p>
           <button className="ri-primary" onClick={() => input.current?.click()}><Upload />选择学籍表</button>
         </div>}
       {error && <p role="alert" className="ri-alert"><AlertCircle />{error}</p>}
+      <section className="ri-template">
+        <GraduationCap size={23} />
+        <div><strong>全日制学籍信息批量导入模板</strong>
+          <p>可直接使用学校的「学籍信息录入表」。工作台提供 {schoolHeaders.length} 列空白表头，正式上报请用学校原件。</p>
+        </div>
+        <button className="ri-secondary" disabled={!!busy} onClick={() => template(true)}><Download />下载全日制模板</button>
+      </section>
       <div className="ri-intro">
-        <p>建议保留姓名、学号或学籍号。多班合表可在下一步选班。</p>
-        <p>请勿包含身份证号等无关信息。确认前不会写入班级档案。</p>
+        <p>同一教学班有多个学籍班级时，可在下一步合并。建议保留姓名和学号。</p>
+        <p>证件号、银行卡号和家庭收入等列不会导入。核对确认后才保存学生档案。</p>
       </div>
     </div>
     <footer className="ri-foot"><small><ShieldCheck />仅在本机处理</small><button className="ri-secondary" onClick={onClose}>取消</button></footer>
@@ -148,7 +167,9 @@ function Mapping({ rows, header, map, change }: {
   change: (header: number, map: RegistryMap) => void
 }) {
   const width = rows.reduce((n, row) => Math.max(n, row.length), 0)
-  const columns = Array.from({ length: width }, (_, i) => [i, letter(i) + ' · ' + (header < 0 ? '第 ' + (i + 1) + ' 列' : safeLabel(rows[header]?.[i] || '空列'))] as const)
+  const head = rows[header] ?? []
+  const school = isSchoolHeader(head)
+  const columns = Array.from({ length: width }, (_, i) => [i, letter(i) + ' · ' + (header < 0 ? '第 ' + (i + 1) + ' 列' : safeLabel(head[i] || '空列')), blockedRegistryHeader(head[i] ?? '')] as const)
   return <div className="ri-map">
     <label className="ri-header">表头行
       <select aria-label="表头行" value={header} onChange={e => {
@@ -156,19 +177,82 @@ function Mapping({ rows, header, map, change }: {
         change(h, detectRegistry(rows, h).map)
       }}>
         <option value={-1}>无表头，按列位置匹配</option>
-        {rows.map((row, i) => row.length ? <option key={i} value={i}>第 {i + 1} 行 · {safeLabel(row.filter(Boolean).slice(0, 4).join(' / '))}</option> : null)}
+        {rows.map((row, i) => row.length ? <option key={i} value={i}>第 {i + 1} 行{header === i && '（当前表头）'}</option> : null)}
       </select>
     </label>
-    {registryFields.map(([field, title]) => <label key={field}>{title}
-      <select aria-label={title + '列'} value={map[field] ?? -1} onChange={e => change(header, { ...map, [field]: Number(e.target.value) })}>
+    {registryFields.map(([field, title]) => <label key={field}>{school ? schoolTitles[field] ?? title : title}
+      <select aria-label={(school ? schoolTitles[field] ?? title : title) + '列'} value={map[field] ?? -1} onChange={e => change(header, { ...map, [field]: Number(e.target.value) })}>
         <option value={-1}>不导入</option>
-        {columns.map(([col, label]) => <option value={col} key={col}>{label}</option>)}
+        {columns.map(([col, label, blocked]) => <option disabled={blocked} value={col} key={col}>{label}{blocked ? '（不导入）' : ''}</option>)}
       </select>
     </label>)}
   </div>
 }
 
-function Preview({ plan, students }: { plan: Plan; students: Student[] }) {
+function SourceColumns({ head, header, map }: { head: string[]; header: number; map: RegistryMap }) {
+  const [expanded, expand] = useState(false)
+  const assignments = new Map<number, string>()
+  for (const [field, title] of registryFields) {
+    const col = map[field]
+    if (col !== undefined && col >= 0 && !blockedRegistryHeader(head[col] ?? '')) {
+      assignments.set(col, schoolTitles[field] ?? title)
+    }
+  }
+  return <section className="ri-summary-source">
+    <div className="ri-actions">
+      <div><GraduationCap size={20} /><strong>全日制学籍表</strong>
+        <span>第 {header + 1} 行表头 · 共 {head.length} 列，匹配 {assignments.size} 列</span>
+      </div>
+      <button className="ri-link" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        原表列对照<ChevronDown />
+      </button>
+    </div>
+    {expanded && <div className="ri-source-list">
+      <p>星号表示原表必填项。这里只列出表头与对应字段，未匹配的列不会保存。</p>
+      <dl>{head.map((title, col) => <div key={col} data-matched={assignments.has(col)}>
+        <dt><i>{letter(col)}</i>{safeLabel(title || '空列')}</dt>
+        <dd>{assignments.get(col) || (blockedRegistryHeader(title) ? '隐私列，不导入' : '不导入')}</dd>
+      </div>)}</dl>
+    </div>}
+  </section>
+}
+
+function ClassGroups({ rows, map, header, classes, merged, selected, choose, disabled, mergeValue }: {
+  rows: string[][]; map: RegistryMap; header: number; classes: string[]; merged: boolean
+  selected: string; choose: (name: string) => void; disabled: boolean; mergeValue: string
+}) {
+  const [showAll, setShowAll] = useState(false)
+  const groups = useMemo(() => {
+    const sources = new Map(classes.map(c => [c, { count: 0, majors: new Set<string>() }]))
+    for (let i = header + 1; i < rows.length; i++) {
+      const source = sources.get(rows[i][map.className ?? -1]?.trim())
+      if (!source || !rows[i][map.name ?? -1]?.trim()) continue
+      source.count++
+      const major = rows[i][map.major ?? -1]?.trim()
+      if (major) source.majors.add(safeLabel(major))
+    }
+    return Array.from(sources, ([name, { count, majors }]) => ({ name, count, majors: Array.from(majors) }))
+  }, [rows, header, map, classes])
+  const collapsed = !showAll && groups.length > 6
+  const visible = collapsed ? groups.slice(0, 3) : groups
+  return <section className="ri-groups" aria-label="原表班级分布">
+    <div className="ri-actions">
+      <div><strong>{classes.length} 个来源班级</strong><span>原表共 {groups.reduce((n, g) => n + g.count, 0)} 条有姓名的记录</span></div>
+      <button type="button" className="ri-merge" aria-pressed={merged} disabled={disabled}
+        onClick={() => choose(merged ? '' : mergeValue)}><Merge />合并全部班级</button>
+    </div>
+    <div className="ri-class-list">
+      {visible.map(({ name, count, majors }) => <button type="button" key={name} disabled={disabled}
+        aria-pressed={selected === name} data-included={merged} onClick={() => choose(name)}>
+        <span>{safeLabel(name)}</span><b>{count} 人</b>
+        {!!majors.length && <small>{majors.join('、')}</small>}
+      </button>)}
+    </div>
+    {groups.length > 6 && <button className="ri-link" onClick={() => setShowAll(!showAll)}>{collapsed ? '展开全部班级' : '收起班级列表'}</button>}
+  </section>
+}
+
+function Preview({ plan, students, school }: { plan: Plan; students: Student[]; school: boolean }) {
   const [page, move] = useState(0)
   const [showIssues, show] = useState(false)
   const existing = useMemo(() => new Map(students.map(s => [s.id, s])), [students])
@@ -193,15 +277,28 @@ function Preview({ plan, students }: { plan: Plan; students: Student[] }) {
     <div className="ri-table" key={String(issues) + current}>
       {issues ? <table><thead><tr><th>原表行号</th><th>跳过原因</th></tr></thead>
         <tbody>{plan.issues.slice(start, start + 30).map((item, i) => <tr key={i}><td>第 {item.row + 1} 行</td><td>{item.message}</td></tr>)}</tbody></table>
-        : <table><thead><tr><th>姓名</th><th>学号</th><th>学籍号</th><th>性别</th><th>宿舍</th><th>学籍状态</th><th>处理</th></tr></thead>
+        : <table className={school ? 'ri-school-table' : undefined}><thead><tr>
+          <th>姓名</th><th>学号</th>
+          {school ? <><th>所学专业</th><th>来源班级</th><th>家庭联系人</th></>
+            : <><th>学籍号</th><th>性别</th><th>宿舍</th><th>学籍状态</th></>}
+          <th>处理</th></tr></thead>
           <tbody>{entries.slice(start, start + 30).map((s, i) => {
             const updated = plan.updated[start + i - plan.added.length]
             const old = updated && existing.get(updated.id)
-            const changes = old ? registryFields.filter(([key]) => key !== 'className' && updated[key] !== old[key]).map(([, title]) => title) : []
+            const changes = old ? registryFields.filter(([key]) => key === 'className'
+              ? updated.sourceClass !== old.sourceClass : updated[key] !== old[key])
+              .map(([key, title]) => school ? schoolTitles[key] ?? title : title) : []
             return <tr key={i}>
-              <td>{s.name}</td><td>{numberLabel(s.studentNo)}</td><td>{hide(s.schoolNo)}</td>
-              <td>{s.gender || '—'}</td><td>{s.dorm || '—'}</td><td>{s.status}</td>
-              <td><b>{old ? '补全 ' + changes.join('、') : '新增'}</b></td>
+              <td>{s.name}{school && <small>{s.gender || '—'}</small>}</td><td>{numberLabel(s.studentNo)}</td>
+              {school ? <>
+                <td>{safeLabel(s.major || '—')}{s.level && <small>{safeLabel(s.level)}</small>}</td>
+                <td>{safeLabel(s.sourceClass || '—')}</td>
+                <td>{contactLabel(s.parentName)}<small>{hide(s.parentPhone)}</small></td>
+              </> : <><td>{hide(s.schoolNo)}</td>
+                <td>{s.gender || '—'}</td><td>{s.dorm || '—'}</td><td>{s.status}</td></>}
+              <td>{changes.length > 3
+                ? <details><summary>补全 {changes.length} 项</summary>{changes.join('、')}</details>
+                : <b>{old ? '补全 ' + changes.join('、') : '新增'}</b>}</td>
             </tr>
           })}</tbody></table>}
     </div>
@@ -220,18 +317,32 @@ function Review({ book, chooseSheet, back, onAdded, onClose }: Props & {
   const { map, header } = layout
   const [manual, adjust] = useState(header < 0 || (map.name ?? -1) < 0)
   const [fill, supplement] = useState(false)
+  const [onlyFill, restrict] = useState(false)
   const [chosen, choose] = useState('')
   const [typed, rename] = useState<string | null>(null)
   const [accepted, accept] = useState(false)
   const classes = useMemo(() => registryClasses(rows, header, map), [rows, header, map])
-  const selected = classes.length === 1 ? classes[0] : chosen
-  const plan = useMemo(() => planRegistry(rows, header, map, original.students, { className: selected, fill }), [rows, header, map, original.students, selected, fill])
+  const school = isSchoolHeader(rows[header] ?? [])
+  const mergeValue = useMemo(() => {
+    let key = '__merge_all__'
+    while (classes.includes(key)) key += '_'
+    return key
+  }, [classes])
+  const merged = classes.length > 1 && chosen === mergeValue
+  const selected = classes.length === 1 ? classes[0] : merged ? '' : chosen
+  const pendingChoice = classes.length > 1 && !chosen
+  const fullPlan = useMemo(() => planRegistry(rows, header, map, original.students, {
+    className: selected, fill, allClasses: merged,
+  }), [rows, header, map, original.students, selected, fill, merged])
+  const plan: Plan = fill && onlyFill ? { ...fullPlan, added: [], temporary: 0 } : fullPlan
+  const omitted = fullPlan.added.length - plan.added.length
   const stale = !pending && (data.students !== original.students || data.classInfo.className !== original.classInfo.className)
   const initial = !original.students.length && (!original.classInfo.className || original.classInfo.className === CLASS_NAME)
   const destination = initial ? typed ?? selected.slice(0, 60) : original.classInfo.className
-  const mismatch = !initial && selected && selected !== destination
+  const mismatch = !initial && (merged || (!!selected && selected !== destination))
+  const missingName = initial && merged && !destination.trim()
   const count = plan.added.length + plan.updated.length
-  const locked = !!pending || stale || !!plan.error || !count || state !== 'ready' || (!!mismatch && !accepted)
+  const locked = !!pending || stale || !!plan.error || !count || state !== 'ready' || (mismatch && !accepted) || missingName || pendingChoice
   const mapped = registryFields.filter(([field]) => (map[field] ?? -1) >= 0)
 
   useEffect(() => {
@@ -256,10 +367,10 @@ function Review({ book, chooseSheet, back, onAdded, onClose }: Props & {
     choose(name)
     rename(null)
     accept(false)
-    supplement(false)
   }
   return <>
     <div className="ri-body">
+      {school && <SourceColumns head={rows[header]} header={header} map={map} />}
       <div className="ri-controls">
         <label>工作表
           <select aria-label="工作表" value={book.index} disabled={!!pending} onChange={e => chooseSheet(Number(e.target.value))}>
@@ -267,42 +378,59 @@ function Review({ book, chooseSheet, back, onAdded, onClose }: Props & {
           </select>
         </label>
         {!!classes.length && <label>选择班级
-          <select aria-label="选择班级" disabled={!!pending || classes.length === 1} value={selected} onChange={e => changeClass(e.target.value)}>
-            {classes.length > 1 && <option value="">请选择一个班</option>}
-            {classes.map(c => <option key={c} value={c}>{c}</option>)}
+          <select aria-label="选择班级" disabled={!!pending || classes.length === 1} value={merged ? mergeValue : selected} onChange={e => changeClass(e.target.value)}>
+            {classes.length > 1 && <><option value="">请选择导入范围</option><option value={mergeValue}>合并全部班级</option></>}
+            {classes.map(c => <option key={c} value={c}>{safeLabel(c)}</option>)}
           </select>
         </label>}
-        {initial ? <label>班级名称
-          <input aria-label="班级名称" placeholder={CLASS_NAME} maxLength={60} disabled={!!pending} value={destination} onChange={e => rename(e.target.value)} />
+        {initial ? <label>{merged ? '合并后的班级名称（必填）' : '班级名称'}
+          <input aria-label="班级名称" placeholder={merged ? '请输入教学班名称' : CLASS_NAME} maxLength={60}
+            required={merged} disabled={!!pending} value={destination} onChange={e => rename(e.target.value)} />
         </label> : <label>导入到<strong>{destination}</strong></label>}
         <button className="ri-secondary" aria-expanded={manual} disabled={!!pending} onClick={() => adjust(!manual)}><Settings2 />调整列<ChevronDown /></button>
       </div>
       {manual ? <Mapping rows={rows} header={header} map={map} change={(h, m) => {
         setLayout({ header: h, map: m })
         changeClass('')
-      }} /> : <p className="ri-summary">{header < 0 ? '按列位置匹配' : '表头在第 ' + (header + 1) + ' 行'} · 已识别 {mapped.length} 列 · {mapped.map(([, title]) => title).join('、')}</p>}
-      {!!original.students.length && <label className="ri-check">
-        <input type="checkbox" checked={fill} disabled={!!pending || stale} onChange={e => supplement(e.target.checked)} />
-        补全已有学生的空白信息<span>姓名和学籍号匹配时，可将临时学号换成正式学号</span>
-      </label>}
-      {mismatch && <label className="ri-check ri-alert"><input type="checkbox" checked={accepted} disabled={!!pending} onChange={e => accept(e.target.checked)} />
-        表内班名与当前班级不同，确认将「{selected}」导入「{destination}」</label>}
+      }} /> : !school && <p className="ri-summary">{header < 0 ? '按列位置匹配' : '表头在第 ' + (header + 1) + ' 行'} · 已识别 {mapped.length} 列 · {mapped.map(([, title]) => title).join('、')}</p>}
+      {classes.length > 1 && <ClassGroups {...{ rows, map, header, classes, selected, merged, mergeValue }} choose={changeClass} disabled={!!pending} />}
+      {missingName && <p className="ri-note">请填写合并后的教学班名称。每位学生的原班级将保留在个人档案中。</p>}
+      {!!original.students.length && !pendingChoice && <div className="ri-options">
+        <label className="ri-check">
+          <input type="checkbox" checked={fill} disabled={!!pending || stale} onChange={e => { supplement(e.target.checked); restrict(false) }} />
+          补全已有学生的空白信息<span>姓名和学籍号匹配时，可将临时学号换成正式学号</span>
+        </label>
+        {fill && <label className="ri-check">
+          <input type="checkbox" checked={onlyFill} disabled={!!pending || stale} onChange={e => restrict(e.target.checked)} />
+          仅补全，不新增学生
+        </label>}
+      </div>}
+      {mismatch && <label className="ri-check ri-alert"><input type="checkbox" checked={accepted} disabled={!!pending}
+        aria-label={merged ? '确认合并到当前班级' : undefined} onChange={e => accept(e.target.checked)} />
+        {merged ? '确认合并到当前班级「' + destination + '」，保留学生原班级。'
+          : '表内班名与当前班级不同，确认将「' + safeLabel(selected) + '」导入「' + destination + '」'}</label>}
       {stale && <div className="ri-alert" role="alert"><AlertCircle />班级资料有更新，请重新核对。
-        <button className="ri-link" onClick={() => { refresh(data); supplement(false); accept(false); rename(null) }}>按最新名册重新核对</button></div>}
-      {plan.error ? <p className="ri-alert" role="alert"><AlertCircle />{plan.error}</p> : <>
+        <button className="ri-link" onClick={() => { refresh(data); accept(false); rename(null) }}>按最新名册重新核对</button></div>}
+      {pendingChoice ? <p className="ri-note">请先选择一个来源班级。若这些学生同属一个教学班，可点「合并全部班级」。</p>
+        : plan.error ? <p className="ri-alert" role="alert"><AlertCircle />{plan.error}</p> : <>
         <div className="ri-totals" role="status">
           <span>新增 <b>{plan.added.length}</b> 人</span>
           <span>补全 <b>{plan.updated.length}</b> 人</span>
           <span>保留原档 <b>{plan.skipped}</b> 人</span>
+          {!!omitted && <span>不新增 <b>{omitted}</b> 人</span>}
           {!!plan.excluded && <span>未选班级 <b>{plan.excluded}</b> 行</span>}
         </div>
+        {!!omitted && <details className="ri-omitted"><summary>查看本次不新增的 {omitted} 人</summary>
+          <ul>{fullPlan.added.map((s, i) => <li key={i}>{s.name} {numberLabel(s.studentNo)}</li>)}</ul>
+        </details>}
         {(!!plan.issues.length || !!plan.temporary || formulas) && <div className="ri-alert">
           <AlertCircle /><div>
             {!!plan.issues.length && <p>将跳过 {plan.issues.length} 行，请在「问题行」核对原因。</p>}
             {!!plan.temporary && <p>{plan.temporary} 人使用临时学号，可在学生档案中修改。</p>}
             {formulas && <p>表中含公式，请先在 Excel 重算保存以确保结果正确。</p>}
           </div></div>}
-        <Preview plan={plan} students={original.students} key={String(header) + selected + String(fill)} />
+        {!count && omitted && !plan.issues.length ? <p className="ri-note">已开启「仅补全」，已有学生没有可补全的项目。</p>
+          : <Preview plan={plan} students={original.students} school={school} key={JSON.stringify([header, chosen, fill, onlyFill])} />}
       </>}
     </div>
     <footer className="ri-foot">

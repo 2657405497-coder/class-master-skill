@@ -78,7 +78,7 @@ const post=(route,value,headers={})=>fetch(route,{method:'POST',headers:{'Conten
 test('教师使用本机静态页面、课程表、健康检查和原始数据',async t=>{
   const {get,url,read,file,scheduleFile,schedule}=await fixture(t)
   const raw=fs.readFileSync(file,'utf8')
-  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'1.1',demo:false})
+  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'1.2',demo:false})
   assert.deepEqual(await (await get('/api/timetable')).json(),schedule)
   fs.unlinkSync(scheduleFile)
   assert.deepEqual(await (await get('/api/timetable')).json(),{})

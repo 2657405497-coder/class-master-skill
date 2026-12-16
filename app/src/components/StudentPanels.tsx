@@ -70,6 +70,22 @@ export function EditStudent({ initial, dorms, onClose }: { initial?: Student; do
           {field('parentName', '家长姓名')}{field('parentPhone', '家长电话', 'tel')}
           {field('enrollDate', '入学日期', 'date')}{field('schoolNo','学籍号（选填）')}
         </div>
+        <details className="school-edit">
+          <summary>全日制学籍信息</summary>
+          <div className="people-fields">
+            {field('sourceClass', '来源班级')}
+            {field('major', '所学专业')}
+            {field('admissionYear', '招生年份')}
+            {field('admissionSeason', '招生季度')}
+            {field('level', '培养层次')}
+            {field('duration', '学制')}
+            {field('priorEducation', '以前学历')}
+            {field('graduationSchool', '毕业学校')}
+            {field('birthDate', '出生日期', 'date')}
+            {field('ethnicity', '民族')}
+            {field('interests', '兴趣爱好')}
+          </div>
+        </details>
         {error && <p role="alert" className="mt-3 text-rose-700">{error}</p>}
         <DialogFooter className="mt-5"><Button type="button" variant="outline" onClick={onClose}>取消</Button><Button type="submit">保存学生</Button></DialogFooter>
       </form>
@@ -94,7 +110,7 @@ export function ExportRoster({ students, scope, onClose }: { students: Student[]
         <label className="people-choice"><input type="radio" name="scope" checked={!full} onChange={() => setFull(false)} />
           <span><b>日常名单</b><small>姓名、性别、学号、宿舍、状态、职务和入学日期</small></span></label>
         <label className="people-choice"><input type="radio" name="scope" checked={full} onChange={() => setFull(true)} />
-          <span><b>完整名单</b><small>另含学籍号、学生电话、家长姓名与电话、籍贯。请妥善保存。</small></span></label>
+          <span><b>完整名单</b><small>另含学籍号、联系信息、籍贯和已登记的全日制学籍信息。请妥善保存。</small></span></label>
       </div>
       <DialogFooter><Button variant="outline" onClick={onClose}>取消</Button><Button onClick={() => {
         download(students, (full ? '完整花名册_' : '日常花名册_') + today(), full)
@@ -217,7 +233,7 @@ export function StudentProfile({ student: s, onClose, onEdit }: { student: Stude
         <Button asChild size="sm" variant="outline"><Link to={'/talks?student=' + student + '&new=1'}><MessageCircle />记谈话</Link></Button>
         <Button size="sm" variant="outline" onClick={onEdit}><Pencil />编辑</Button>
       </div>
-      <div className="people-switch">{['概览', '日常', '学习', '沟通'].map(label =>
+      <div className="people-switch">{['概览', '学籍', '日常', '学习', '沟通'].map(label =>
         <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>{label}</button>)}</div>
       {tab === '概览' ? <>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">基础信息</h3>
@@ -226,6 +242,15 @@ export function StudentProfile({ student: s, onClose, onEdit }: { student: Stude
         <div className="people-grid">{info.map(([label, value]) => <div key={label}><small>{label}</small>{value || '—'}</div>)}</div>
         <h3 className="font-semibold">在校表现</h3>
         <div className="people-grid counts">{stats.map(([label, value]) => <div key={label}><small>{label}</small><strong>{value}</strong></div>)}</div>
+      </> : tab === '学籍' ? <>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold">全日制学籍信息</h3>
+          <Button size="sm" variant="ghost" onClick={() => setShow(!show)}>{show ? <EyeOff /> : <Eye />}{show ? '隐藏' : '查看'}私人信息</Button>
+        </div>
+        <div className="people-grid">
+          {[['来源班级',s.sourceClass],['所学专业',s.major],['招生年份',s.admissionYear],['招生季度',s.admissionSeason],['培养层次',s.level],['学制',s.duration],['以前学历',s.priorEducation],['毕业学校',s.graduationSchool],['出生日期',s.birthDate],['民族',s.ethnicity],['兴趣爱好',s.interests],['入学日期',s.enrollDate]].map(([label,value])=>
+            <div key={label}><small>{label}</small>{!value?'—':(!show&&['民族','出生日期','毕业学校','兴趣爱好'].includes(label||''))?'已隐藏':value}</div>)}
+        </div>
       </> : <div className="max-h-[46vh] min-h-32 overflow-y-auto">
         {!rows.length && <p className="py-10 text-center text-slate-500">暂无{tab}记录</p>}
         {rows.map((r, i) => <article key={i} className="border-b py-3 last:border-0">

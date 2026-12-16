@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { utils, write, read } from 'xlsx'
-import { registryFields, detectRegistry, planRegistry, registryClasses, parseRegistryText, applyRegistry, registryTemplate } from '../src/lib/registry.ts'
+import { registryFields, detectRegistry, planRegistry, registryClasses, parseRegistryText, applyRegistry, registryTemplate, schoolHeaders, schoolTemplate, isSchoolHeader, blockedRegistryHeader } from '../src/lib/registry.ts'
 import { parseRegistryWorkbook } from '../src/lib/readRegistry.worker.ts'
 
 function plan(source,students=[],options={}) {
@@ -35,7 +35,7 @@ test('学籍表标题、乱序列、别名、多班过滤和空班级核对',()=
   const result=plan(lines,[],{className:'一班'})
   assert.deepEqual(result.added,[{
     name:'同学甲',gender:'女',studentNo:'001',schoolNo:'G00A',phone:'010-001',parentName:'家长甲',parentPhone:'010-101',
-    hometown:'某地',dorm:'A101',role:'组长',enrollDate:'2026-09-01',status:'在读'
+    hometown:'某地',dorm:'A101',role:'组长',enrollDate:'2026-09-01',status:'在读',sourceClass:'一班'
   }])
   assert.equal(result.excluded,1)
   assert.equal(result.issues[0].row,5)
@@ -156,4 +156,117 @@ test('拒绝错误日期、状态和科学计数手机号，不自动猜性别',
   assert.equal(result.added[0].gender,'')
   assert.equal(result.added[0].enrollDate,'2024-02-29')
   assert.equal(result.issues.length,3)
+})
+
+function schoolRow(fields={}) {
+  const sample={
+    '*姓名':'模拟甲','*性别':'女','*出生日期':'20080229','*民族':'示例民族','*联系电话':'010-001',
+    '*招生年份':'2026','*招生季度':'秋季','*所学专业':'示例专业','*班级':'示例甲班','*培养层次':'示例层次',
+    '学号':'0001','*学制':'三年','*以前学历':'初中','毕业学校':'示例学校','兴趣爱好':'绘画',
+    '*家庭联系人姓名':'家庭联系人甲','*家庭联系人电话':'010-002','父亲姓名':'示例父亲','母亲姓名':'示例母亲',
+    ...fields,
+  }
+  return schoolHeaders.map(title=>blockedRegistryHeader(title)?'不得进入客户端':sample[title]??'')
+}
+
+test('全日制学籍信息录入表按原来的 44 列导入，隐藏字典、证件及经济数据不进入预览',()=>{
+  assert.equal(schoolHeaders.length,44)
+  assert.equal(isSchoolHeader(schoolHeaders),true)
+  assert.equal(isSchoolHeader(['姓名','班级','学号','家庭联系人电话']),false)
+  for(const type of ['xls','xlsx']){
+    const sheets=parseRegistryWorkbook(workbook([['新生登记'],schoolHeaders,schoolRow()],type))
+    assert.equal(sheets.length,2)
+    assert.equal(JSON.stringify(sheets).includes('不得进入客户端'),false)
+    const rows=sheets[1].rows
+    const {header,map}=detectRegistry(rows)
+    assert.equal(header,1)
+    assert.equal(map.studentNo,13)
+    assert.equal(map.phone,7)
+    assert.equal(map.parentName,25)
+    assert.equal(map.parentPhone,28)
+    assert.equal(map.schoolNo,undefined)
+    assert.equal(map.hometown,undefined)
+    const result=plan(rows)
+    assert.deepEqual(result.issues,[])
+    assert.deepEqual(result.added,[{
+      name:'模拟甲',gender:'女',studentNo:'0001',phone:'010-001',parentName:'家庭联系人甲',parentPhone:'010-002',
+      sourceClass:'示例甲班',major:'示例专业',admissionYear:'2026',admissionSeason:'秋季',level:'示例层次',duration:'三年',
+      priorEducation:'初中',graduationSchool:'示例学校',birthDate:'2008-02-29',ethnicity:'示例民族',interests:'绘画',
+      hometown:'',role:'',status:'在读',dorm:'待分配',enrollDate:''
+    }])
+  }
+})
+
+test('多行政班明确合并才可建教学班，保留每位学生的原班级，不合并重复学号或归属不明的行',()=>{
+  const rows=[schoolHeaders,schoolRow(),schoolRow({'*姓名':'模拟乙','*班级':'示例乙班','学号':'0002'}),
+    schoolRow({'*姓名':'模拟丙','*班级':'','学号':'0003'})]
+  assert.match(plan(rows).error,/多个班级/)
+  assert.match(plan(rows,[],{allClasses:true,className:'示例甲班'}).error,/单班/)
+  const single=plan(rows,[],{className:'示例乙班'})
+  assert.deepEqual(single.added.map(s=>s.name),['模拟乙'])
+  assert.equal(single.excluded,1)
+  const merged=plan(rows,[],{allClasses:true})
+  assert.deepEqual(merged.added.map(s=>s.sourceClass),['示例甲班','示例乙班'])
+  assert.equal(merged.issues[0].row,3)
+  assert.equal(merged.excluded,0)
+  rows[2][13]='0001'
+  const duplicate=plan(rows,[],{allClasses:true})
+  assert.equal(duplicate.issues.length,3)
+  assert.equal(duplicate.added.length,0)
+})
+
+test('打乱顺序的全日制粘贴表也可识别，敏感字段在手动映射时仍不可选',()=>{
+  const header=schoolHeaders.map(s=>s.replace('*','＊ ')).reverse()
+  const rows=parseRegistryText([header,schoolRow().reverse()].map(r=>r.join('\t')).join('\n'))
+  assert.equal(isSchoolHeader(rows[0]),true)
+  assert.equal(JSON.stringify(rows).includes('不得进入客户端'),false)
+  assert.equal(plan(rows).added[0].phone,'010-001')
+  for(const title of ['证件号码','父亲身份证号','社保卡号','银行卡号','家庭地址','家庭人均收入（元）','家庭经济来源','户口所在地-市']){
+    const raw=[['姓名',title],['模拟乙','敏感信息']]
+    assert.match(planRegistry(raw,0,{name:0,major:1},[]).error,/敏感/)
+  }
+})
+
+test('家庭联系人的姓名和电话不得自动混用父母资料',()=>{
+  const rows=[['姓名','父亲姓名','母亲电话','家庭联系人姓名','家庭联系人电话','家长姓名','家长电话'],
+    ['模拟甲','家长甲','010-100','联系甲','010-200','家长乙','010-300']]
+  assert.equal(plan(rows).added[0].parentName,'联系甲')
+  assert.equal(plan(rows).added[0].parentPhone,'010-200')
+  assert.match(planRegistry(rows,0,{name:0,parentName:1,parentPhone:4},[]).error,/同一位家长/)
+  assert.match(planRegistry(rows,0,{name:0,parentName:1,parentPhone:2},[]).error,/同一位家长/)
+  assert.equal(plan('姓名,父亲姓名,家庭联系人电话\n甲,家长甲,010-100').added[0].parentName,'')
+  assert.equal(plan('姓名,母亲电话,家庭联系人姓名\n甲,010-100,家长甲').added[0].parentPhone,'')
+})
+
+test('扩展档案支持补空且不覆盖旧专业，出生日期支持八位年月日，错误及冲突行可定位',()=>{
+  const old={id:'demo',name:'模拟甲',studentNo:'0001',major:'已有专业'}
+  const rows=[schoolHeaders,schoolRow()]
+  assert.equal(plan(rows,[old]).updated.length,0)
+  const merged=plan(rows,[old],{fill:true}).updated[0]
+  assert.equal(merged.id,'demo')
+  assert.equal(merged.major,'已有专业')
+  assert.equal(merged.birthDate,'2008-02-29')
+  assert.equal(merged.sourceClass,'示例甲班')
+  assert.equal(plan(rows,[merged],{fill:true}).skipped,1)
+  assert.match(plan(rows,[{...old,birthDate:'2008-03-01'}],{fill:true}).issues[0].message,/出生日期/)
+  for(const birth of ['20090229','200811','20081307','2008年2月32日']){
+    assert.match(plan([schoolHeaders,schoolRow({'*出生日期':birth})]).issues[0].message,/出生日期/)
+  }
+})
+
+test('全日制空白模板只有一个可见表，44 列准确，编号与电话预设为文本',async()=>{
+  const buffer=await(await schoolTemplate()).arrayBuffer()
+  const book=read(buffer,{type:'array',cellNF:true})
+  assert.deepEqual(book.SheetNames,['学籍信息录入表'])
+  assert.deepEqual(parseRegistryWorkbook(buffer)[0].rows,[schoolHeaders])
+  const sheet=book.Sheets[book.SheetNames[0]]
+  assert.equal(sheet.AR1.v,'备注3')
+  for(const column of ['C','D','H','N','AA','AC','AG','AH','AK','AM','AO']) assert.equal(sheet[column+'2'].z,'@')
+})
+
+test('完整花名册再导入时保留学生的来源班级及原学号',()=>{
+  const p=plan('姓名,性别,学号,来源班级,所学专业,出生日期\n示范甲,男,003,设计一班,设计,2010-03-04')
+  assert.equal(p.added[0].sourceClass,'设计一班')
+  assert.equal(p.added[0].studentNo,'003')
+  assert.equal(p.added[0].major,'设计')
 })

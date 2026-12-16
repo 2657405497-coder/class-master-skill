@@ -164,3 +164,16 @@
   .journal-item {break-inside:avoid}
 }
 
+
+.registry-filter{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:0 18px 14px;color:var(--pp-dim);font-size:12px}
+.registry-filter strong{color:var(--pp-green,#226957);font-weight:600}
+.registry-filter select{min-width:0;max-width:min(100%,310px);font-size:13px}
+.registry-filter span{margin-left:auto}
+.roster-major{min-width:0;overflow-wrap:anywhere}
+.roster-major b{display:block;font-weight:500;color:#1b6858}
+.people-grid>div{overflow-wrap:anywhere}
+details.school-edit{margin-top:15px;background:#f6f8f6;border-radius:12px;padding:12px}
+.school-edit summary{cursor:pointer;color:#1b6858;font-weight:600;font-size:13px}
+.school-edit[open] summary{margin-bottom:14px}
+@media(max-width:650px){.registry-filter{padding:0 13px 12px;gap:7px}.registry-filter select{flex:1 1 38%;order:2}.registry-filter span{flex-basis:68%;text-align:right}.registry-filter strong{flex:1}}
+@media print{.registry-filter{display:none}}

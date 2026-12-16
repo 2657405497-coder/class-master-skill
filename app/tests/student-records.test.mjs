@@ -77,3 +77,13 @@ test('学籍号只进入完整导出，删除学生后每日值日与宿舍值�
   assert.equal(cleaned.dormDuties[0].studentId,'')
   assert.equal(slot.studentId,person.id)
 })
+
+test('完整名单保留来源和学籍扩展字段，日常名单排除私人信息，快速通道拦截全日制证件列',()=>{
+ const student={...sample,sourceClass:'示范一班',major:'设计',birthDate:'2010-01-01',duration:'三年',interests:'编程'}
+ const full=rosterCsv([student],true)
+ assert.deepEqual({id:student.id,...previewRoster(full,[],'').added[0]},student)
+ assert.doesNotMatch(rosterCsv([student]),/示范一班|2010-01-01|编程|设计/)
+ const p=previewRoster('*姓名,*证件类型,*证件号码,学号\n模拟甲,证件,证件数据,01',[],'男')
+ assert.equal(p.added.length,0)
+ assert.match(p.errors[0],/导入学籍/)
+})

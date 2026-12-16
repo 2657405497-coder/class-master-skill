@@ -62,9 +62,9 @@ async function main(){
     catch(e) {
       if(e.code!=='EADDRINUSE'||check)throw e
       const status=await fetch('http://127.0.0.1:'+port+'/api/health',{redirect:'error',signal:AbortSignal.timeout(2500)}).then(r=>r.json()).catch(()=>null)
-      if(status?.app==='class-master-skill'&&status?.version!=='1.1')
+      if(status?.app==='class-master-skill'&&status?.version!=='1.2')
         throw Error('旧版工作台仍在运行。请先保存资料、导出文书草稿，关闭旧版启动窗口后再打开新版。')
-      if(status?.app!=='class-master-skill'||status?.version!=='1.1'||status?.demo!==demo)
+      if(status?.app!=='class-master-skill'||status?.version!=='1.2'||status?.demo!==demo)
         throw Error('端口 '+port+' 已被其他服务占用。请检查后重试。')
     }
     const base='http://127.0.0.1:'+(instance?.port??port)

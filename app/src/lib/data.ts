@@ -5,6 +5,17 @@ export interface Student {
   name: string
   gender: '男' | '女' | ''
   studentNo: string
+  sourceClass?: string
+  major?: string
+  admissionYear?: string
+  admissionSeason?: string
+  level?: string
+  duration?: string
+  priorEducation?: string
+  graduationSchool?: string
+  birthDate?: string
+  ethnicity?: string
+  interests?: string
   schoolNo?: string // 学籍号仅供教师端核对
   phone: string
   parentName: string

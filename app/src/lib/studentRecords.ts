@@ -49,8 +49,8 @@ export function withoutStudents(data: AppData, ids: Set<string>): AppData {
   }
 }
 
-const columns = ['姓名', '性别', '学号', '电话', '家长姓名', '家长电话', '宿舍', '籍贯', '状态', '职务', '入学日期', '学籍号']
-const keys = ['name', 'gender', 'studentNo', 'phone', 'parentName', 'parentPhone', 'dorm', 'hometown', 'status', 'role', 'enrollDate', 'schoolNo'] as const
+const columns = ['姓名', '性别', '学号', '电话', '家长姓名', '家长电话', '宿舍', '籍贯', '状态', '职务', '入学日期', '学籍号', '来源班级', '所学专业', '招生年份', '招生季度', '培养层次', '学制', '以前学历', '毕业学校', '出生日期', '民族', '兴趣爱好']
+const keys = ['name', 'gender', 'studentNo', 'phone', 'parentName', 'parentPhone', 'dorm', 'hometown', 'status', 'role', 'enrollDate', 'schoolNo', 'sourceClass', 'major', 'admissionYear', 'admissionSeason', 'level', 'duration', 'priorEducation', 'graduationSchool', 'birthDate', 'ethnicity', 'interests'] as const
 const textCell = /^[=+\-@＝＋－＠\t\r\n]|^0\d+$|^\d{15,}$/
 
 function quoteCell(value: string) {
@@ -59,7 +59,7 @@ function quoteCell(value: string) {
 }
 
 export function rosterCsv(students: Student[], includePrivate = false) {
-  const indices = keys.map((_, i) => i).filter(i => includePrivate || ![3, 4, 5, 7, 11].includes(i))
+  const indices = keys.map((_, i) => i).filter(i => includePrivate || (i < 11 && ![3, 4, 5, 7].includes(i)))
   return '\uFEFF' + [
     indices.map(i => columns[i]).join(','),
     ...students.map(s => indices.map(i => quoteCell(s[keys[i]]||'')).join(',')),
@@ -104,6 +104,9 @@ export function previewRoster(source: string, current: Student[], fallback: Stud
   try {
     const rows = splitRows(source)
     const first = rows[0]?.row
+    if (first?.some(h => /证件号|身份证|银行卡号|家庭联系人|家庭年总收入/.test(h))) {
+      throw Error('请使用“导入学籍”读取学校学籍表，避免证件信息错列。')
+    }
     const hasHeader = first?.includes('姓名')
     const aliases: Record<string, string> = { 联系电话: '电话', 学生电话: '电话', 家长: '家长姓名', 家长联系电话: '家长电话', 班级职务: '职务', 学生姓名: '姓名' }
     const header = hasHeader || first?.includes('学生姓名') ? rows.shift()!.row.map(v => Object.hasOwn(aliases, v) ? aliases[v] : v) : columns
@@ -126,6 +129,8 @@ export function previewRoster(source: string, current: Student[], fallback: Stud
       if (!no && names.has(name)) { skip('已有同名学生，请补充学号'); continue }
       if (!STATUSES.some(s => s === status)) { skip('未知学籍状态'); continue }
       if (!validDate(enrollDate)) { skip('入学日期请用年-月-日，如 2026-09-01'); continue }
+      const extra = Object.fromEntries(keys.slice(12).flatMap((key,i)=> row[positions[12+i]] ? [[key,row[positions[12+i]]]] : []))
+      if (extra.birthDate && !validDate(extra.birthDate)) { skip('出生日期格式不正确');continue }
       if (!gender) missingGender++
       const resolvedGender = gender || fallback
       if (resolvedGender !== '男' && resolvedGender !== '女') continue
@@ -137,7 +142,7 @@ export function previewRoster(source: string, current: Student[], fallback: Stud
       numbers.add(normalizedNo(studentNo))
       if(schoolNo)schoolIds.add(normalizedNo(schoolNo))
       names.add(name)
-      added.push({ name, ...(schoolNo&&{schoolNo}), gender: resolvedGender, studentNo, phone, parentName, parentPhone, dorm: dorm || '待分配', hometown, status: status as Student['status'], role, enrollDate })
+      added.push({ ...extra, name, ...(schoolNo&&{schoolNo}), gender: resolvedGender, studentNo, phone, parentName, parentPhone, dorm: dorm || '待分配', hometown, status: status as Student['status'], role, enrollDate })
     }
   } catch (err) {
     errors.push(err instanceof Error ? err.message : '文件格式有误')
