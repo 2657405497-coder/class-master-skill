@@ -3,3 +3,4 @@
 skills/class-master/assets/web/** linguist-generated=true
 skills/class-master/scripts/scores.cjs linguist-generated=true
 *.png binary
+windows-runtime/*.zip.* binary

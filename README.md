@@ -2,7 +2,7 @@
 
 把学校导出的 Excel 学籍表拖进工作台，选好自己的班，核对名单后就能排座、安排卫生值日。学生临时请假时，可以只换当天的值日生。导入考试成绩后可查看热力图，一键导出带统计的 Excel。
 
-**[下载分享版 ZIP](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/main.zip)**　·　[查看 Skill](skills/class-master/SKILL.md)　·　[下载 Node.js](https://nodejs.org/zh-cn/download)
+**[下载 Windows x64 离线包](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/windows-x64.zip)**　·　[下载源码 ZIP](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/main.zip)　·　[查看 Skill](skills/class-master/SKILL.md)　·　[下载 Node.js](https://nodejs.org/zh-cn/download)
 
 ![演示班的成绩热力图，所有姓名和分数均为虚构](docs/grades.png)
 
@@ -10,9 +10,8 @@
 
 下载后**全部解压**，先双击 `demo.cmd` 看模拟班。界面和 Excel 工具已经打包，不用运行 npm，也无需 API 密钥。
 
-- **Windows x64 免安装包**带有 `runtime/node.exe`，解压即可离线使用。若老师发来的是仓库 ZIP，电脑有 Node.js 22 或更新版本也可直接启动。
-- **仓库 ZIP 没有自带运行环境时**，Windows x64 可先双击 `prepare-windows.cmd`。它只在当前目录准备 Node.js 24.24.0，并校验文件。不方便联网时可把[官方 Windows x64 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip)原样放在同目录，再双击准备工具。请勿跳过安全警告。
-- **其他平台**请准备系统对应的 Node.js 22 或更新版本，使用下表命令。仅在 Windows x64 做过实机启动测试。
+- **当前分支为 Windows x64 离线包**。完整解压后双击 `demo.cmd` 即可试用，正式班请双击 `start.cmd`。第一次启动会在本目录离线准备运行环境，随后每次启动都检查运行环境的校验值。请保留 `windows-runtime` 文件夹。启动时不需要下载，也不修改系统设置。详见[运行环境来源和校验](windows-runtime/README.md)。
+- **其他平台与开发者**请改用 [main 主分支](https://github.com/2657405497-coder/class-master-skill/tree/main)。下载主分支后请准备系统对应的 Node.js 22 或更新版本，使用下表命令。仅在 Windows x64 做过实机启动测试。
 
 | 我想做什么 | Windows 双击 | macOS / Linux 在解压目录运行 |
 | --- | --- | --- |
