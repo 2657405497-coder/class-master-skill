@@ -2,7 +2,7 @@
 
 把学校导出的 Excel 学籍表拖进工作台，选好自己的班，核对名单后就能排座、安排卫生值日。学生临时请假时，可以只换当天的值日生。导入考试成绩后可查看热力图，一键导出带统计的 Excel。
 
-**[下载分享版 ZIP](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/main.zip)**　·　[查看 Skill](skills/class-master/SKILL.md)　·　[下载 Node.js](https://nodejs.org/zh-cn/download)
+**[下载 Windows x64 离线包](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/windows-x64.zip)**　·　[下载源码 ZIP](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/main.zip)　·　[查看 Skill](skills/class-master/SKILL.md)　·　[下载 Node.js](https://nodejs.org/zh-cn/download)
 
 ![演示班的成绩热力图，所有姓名和分数均为虚构](docs/grades.png)
 
@@ -10,8 +10,8 @@
 
 下载后**全部解压**，先双击 `demo.cmd` 看模拟班。界面和 Excel 工具已经打包，不用运行 npm，也无需 API 密钥。
 
-- **Windows x64 免安装包**带有 `runtime/node.exe`，解压即可离线使用。若老师发来的是仓库 ZIP，电脑有 Node.js 22 或更新版本也可直接启动。
-- **仓库 ZIP 没有自带运行环境时**，Windows x64 可先双击 `prepare-windows.cmd`。它只在当前目录准备 Node.js 24.24.0，并校验文件。不方便联网时可把[官方 Windows x64 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip)原样放在同目录，再双击准备工具。请勿跳过安全警告。
+- **Windows 电脑推荐 [x64 离线包](https://github.com/2657405497-coder/class-master-skill/archive/refs/heads/windows-x64.zip)**。一次下载一个 ZIP。完整解压，保留 `windows-runtime` 文件夹，双击 `demo.cmd` 试用或 `start.cmd` 正式使用。首次启动会离线合并并校验官方运行环境，之后每次启动校验 `node.exe`。无需安装 Node.js 或 Codex。[运行环境来源及校验值](https://github.com/2657405497-coder/class-master-skill/blob/windows-x64/windows-runtime/README.md)。
+- **主分支源码 ZIP** 适合自行维护或已有 Node.js 22 及以上版本的电脑。源码包不含运行环境，Windows x64 需要时可先双击 `prepare-windows.cmd`。它只在当前目录准备 Node.js 24.24.0，并校验文件。不方便联网时可把[官方 Windows x64 ZIP](https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip)原样放在同目录，再双击准备工具。请勿跳过安全警告。
 - **其他平台**请准备系统对应的 Node.js 22 或更新版本，使用下表命令。仅在 Windows x64 做过实机启动测试。
 
 | 我想做什么 | Windows 双击 | macOS / Linux 在解压目录运行 |
@@ -25,6 +25,12 @@
 如果浏览器没有自动打开，请使用启动窗口提示的本机地址。使用期间保持窗口开启，退出前等页面显示「已存至本机」，再按 Ctrl+C 结束。2.0 版文书草稿保存在当前班级、当前学期。
 
 **从旧版升级**　先在「数据与设置」导出完整备份，导出尚未保存的文书，关闭旧版启动窗口。把新版 ZIP 解压到新文件夹，在同一电脑、同一系统账号运行新版 `start.cmd`，会沿用原来的正式班。安装过 Codex 技能的老师请按下文说明更新技能。
+
+### 可以交给电脑助手的试用提示词
+
+如果使用的 AI 助手有本机文件和程序操作权限，可复制下面一段。仅支持聊天的助手可以给出步骤，具体操作由老师完成。
+
+> 请帮我在本机试用班主任工作台 2.0。只从 https://github.com/2657405497-coder/class-master-skill 下载。先确认系统和处理器架构，在 Windows x64 上选择首页的离线包，完整解压到新目录，保留 windows-runtime。不要覆盖已有程序，不要关闭安全保护。运行 demo.cmd --check，通过后只启动 demo.cmd，确认 24 人模拟班可打开，把本机地址和退出方法告诉我。不要读取正式班或个人文件，不要开启手机分享、开放公网端口、上传资料或安装额外软件。其他系统请先说明仓库里的启动条件。
 
 ## 2.0 版 · 一天的班务怎么用
 
