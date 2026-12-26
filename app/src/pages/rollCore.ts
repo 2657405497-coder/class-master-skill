@@ -1,3 +1,4 @@
+import {active} from '../lib/leave.ts'
 import type { AppData, AttendanceRecord, AttStatus, ConductRecord, HomeworkTask, Student } from '@/lib/data'
 
 export const statuses: AttStatus[] = ['出勤', '迟到', '早退', '病假', '事假', '旷课']
@@ -32,7 +33,7 @@ export function tally(records: Iterable<AttStatus>) {
   return { ...total, count, present, rate: count ? Math.round(100 * present / count) : null }
 }
 
-export function dailyRoll(data: AppData, date: string, cadre: boolean) {
+export function dailyRoll(data: AppData, date: string, cadre: boolean, stamp?:string) {
   const students = data.students.filter(s => cadre || s.status === '在读')
   const ids = new Set(students.map(s => s.id))
   const records = new Map<string, AttStatus>()
@@ -41,7 +42,7 @@ export function dailyRoll(data: AppData, date: string, cadre: boolean) {
   }
   const excused = new Set(cadre
     ? data.classInfo.excusedToday ?? []
-    : data.leaves.filter(l => l.status === '已批准' && l.start <= date && l.end >= date).map(l => l.studentId))
+    : data.leaves.filter(l => active(l,date,stamp)).map(l => l.studentId))
   const pending = students.filter(s => !records.has(s.id))
   const available = pending.filter(s => !excused.has(s.id))
   return { students, records, excused, pending, available, counts: tally(records.values()) }

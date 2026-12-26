@@ -31,7 +31,7 @@ export function unavailable(data: Roster, date: string): Map<string,string> {
     if (a.status === '旷课' || a.status === '早退') result.set(a.studentId, '不在校')
   }
   for (const l of data.leaves) {
-    if (l.status === '已批准' && l.start <= date && date <= l.end) result.set(l.studentId, '请假')
+    if (l.status === '已批准' && l.start <= date && date <= l.end && (!l.returnedAt || date < l.returnedAt.slice(0,10))) result.set(l.studentId, '请假')
   }
   for (const s of data.students) if (s.status !== '在读') result.set(s.id, '非在读')
   return result

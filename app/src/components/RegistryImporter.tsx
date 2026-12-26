@@ -445,6 +445,7 @@ function Review({ book, chooseSheet, back, onAdded, onClose }: Props & {
 }
 
 export default function RegistryImporter({ onClose, onAdded }: Props) {
+  const {data,period}=useStore()
   const [book, setBook] = useState<Book | null>(null)
   const [paste, setPaste] = useState('')
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
@@ -453,7 +454,7 @@ export default function RegistryImporter({ onClose, onAdded }: Props) {
         <span><FileSpreadsheet size={23} /></span>
         <div>
           <DialogTitle>{book ? '核对学籍信息' : '导入学生学籍信息'}</DialogTitle>
-          <DialogDescription>{book ? safeLabel(book.fileName) + ' · 确认后保存至本机' : '从学校导出的 Excel 建立或补充班级名册。'}</DialogDescription>
+          <DialogDescription>{data.classInfo.className} · {period.term} · {book ? safeLabel(book.fileName) + ' · 确认后保存至本机' : '从学校导出的 Excel 建立或补充班级名册。'}</DialogDescription>
         </div>
       </header>
       {book ? <Review key={book.index} book={book} onAdded={onAdded} onClose={onClose} chooseSheet={index => setBook({ ...book, index })} back={() => setBook(null)} />

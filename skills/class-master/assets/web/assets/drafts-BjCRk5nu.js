@@ -1,0 +1,1 @@
+const n=r=>"generic-"+r;function a(r,t){const c=Number(t.match(/(?:19|20|21)\d{2}/)?.[0]),e=t.match(/第?([一二12])学期/)?.[1];return{...r,year:c||r.year,term:e?["一","1"].includes(e)?"一":"二":r.term}}export{n as d,a as p};

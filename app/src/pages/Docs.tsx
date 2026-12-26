@@ -1,3 +1,7 @@
+import {periodDefaults,draftCode} from '@/lib/drafts'
+import {DraftBar,DraftPicker} from '@/components/DraftBar'
+import {useStore,uid} from '@/lib/store'
+import {stamp} from '@/lib/leave'
 import { useEffect, useState, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { Search, ArrowUpRight, ChevronLeft, ChevronRight, FileDown, Eye, PenLine, Plus, Trash2, LoaderCircle, Sparkles, Undo2, Check, Copy, Download, ClipboardPaste, ChevronDown, ChevronUp, School, FileCheck2, PencilLine, ChevronsUpDown } from 'lucide-react'
@@ -12,16 +16,7 @@ import './docs.css'
 const popular=[25,26,28,29,18,27,12,33]
 const themes=['全部',...new Set(forms.map(f=>f.category))]
 const styles:Record<PolishStyle,string>={record:'正式记录',brief:'简洁表述',friendly:'家校沟通'}
-const drafts=new Map<number,SchoolDraft>()
 const hasContent=(d:SchoolDraft)=>Boolean(d.teacher.trim()||d.classroom.trim()||d.rows.some(r=>r.some(c=>c.trim())))
-// Keep unfinished work in memory only. Leaving the editor for a different route is safe.
-const pending=new Set<number>()
-function leave(e:BeforeUnloadEvent){e.preventDefault();e.returnValue=true}
-function markDraft(id:number,dirty:boolean){
- if(dirty)pending.add(id);else pending.delete(id)
- if(pending.size)window.addEventListener('beforeunload',leave)
- else window.removeEventListener('beforeunload',leave)
-}
 const titleCode=(id:number)=>String(id).padStart(2,'0')
 const previewNames:Record<number,string>={25:'记录谈话内容，明确下次跟进安排。',26:'梳理家长反馈，约定下一步行动。',28:'记录会议要点和任务分工。',29:'从班会目标到学生反馈，留存活动记录。',18:'按走访时间和宿舍号分条登记。',27:'记录会议任务，跟踪落实情况。',12:'从班情分析出发，制定工作目标和实施安排。',33:'回顾学期工作，梳理成果与改进方向。'}
 const err=(e:unknown)=>toast.error(e instanceof Error?e.message:'操作未完成，请重试。')
@@ -55,8 +50,19 @@ function Paper({form,draft}:{form:SchoolForm;draft:SchoolDraft}){
     <div className="paper-window" ref={host}/>
   </div>
 }
-function Editor({form,back}:{form:SchoolForm;back:()=>void}){
- const [draft,write]=useState(()=>drafts.get(form.id)??newDraft(form))
+function Editor({form,back,docId}:{form:SchoolForm;back:()=>void;docId:string}){
+ const {data,setData,period}=useStore()
+ const [moving,move]=useState(false)
+ const stored=data.docDrafts?.[docId]
+ const [initial]=useState(()=>stored?.value as SchoolDraft|undefined)
+ const [empty]=useState(()=>periodDefaults(newDraft(form),period.term))
+ const draft=stored?.value as SchoolDraft||empty
+ function save(value:SchoolDraft,title=stored?.title??form.name,previous:object|undefined=initial??stored?.previous){
+   if(period.archived||moving)return
+   const next={...stored,title,form:draftCode(form.id),value,time:stamp(),edited:true,previous}
+   if(new Blob([JSON.stringify(next)]).size>12*1024*1024){toast.error('这份草稿较大，请导出已有内容，使用更小的图片或拆分表格。');return}
+   setData(d=>({...d,docDrafts:{...d.docDrafts,[docId]:next}}),400)
+ }
  const [row,select]=useState(0)
  const [style,setStyle]=useState<PolishStyle>('record')
  const [saving,wait]=useState(false),[showPreview,preview]=useState(false)
@@ -69,7 +75,7 @@ function Editor({form,back}:{form:SchoolForm;back:()=>void}){
  const [expanded,expand]=useState(false)
 
  function update(d:SchoolDraft,reset=true){
-   drafts.set(form.id,d);write(d);markDraft(form.id,hasContent(d))
+   save(d)
    if(reset)undo(null)
  }
  function cell(k:number,value:string){
@@ -116,13 +122,13 @@ function Editor({form,back}:{form:SchoolForm;back:()=>void}){
      const blob=await schoolWord(form,content)
      const name=titleCode(form.id)+'.'+form.name
      saveDoc(blob,name+(blank?'_空表':'_'+localDate())+'.docx')
-     if(!blank&&(!drafts.has(form.id)||drafts.get(form.id)===draft))markDraft(form.id,false)
+
    } catch(e){err(e)} finally{wait(false)}
  }
  const plain=()=>formText(form,draft)
  const nameOf=(i:number)=>'第 '+(i+1)+' 条'
  const rowCount=index.length
- return <div className={'forms editor'+(showPreview?' preview-on':'')+(tall?' wide-preview':'')}>
+ return <div inert={moving} aria-busy={moving} className={'forms editor'+(showPreview?' preview-on':'')+(tall?' wide-preview':'')}>
    <header className="docs-header">
      <div><button className="doc-back" onClick={back}><ChevronLeft size={16}/>行政文书</button>
        <h1><span>{titleCode(form.id)}</span>{form.name}</h1>
@@ -136,7 +142,8 @@ function Editor({form,back}:{form:SchoolForm;back:()=>void}){
    <div className="workdesk">
     <div className="entry-pane">
     <section className="doc-section">
-      <div className="form-topline"><h2><PenLine size={17}/>填写文书</h2><button onClick={()=>{if(!hasContent(draft)||confirm('清空这份文书的全部草稿？')){drafts.delete(form.id);write(newDraft(form));select(0);undo(null);markDraft(form.id,false);pasting(false);fill('')}}}>清空草稿</button></div>
+      <DraftBar leaving={()=>move(true)} title={form.name} record={stored} formId={form.id} rename={t=>save(draft,t)} recover={()=>{if(stored?.previous&&confirm('恢复上一版内容？当前内容将保留为上一版。')){save(stored.previous as SchoolDraft,stored.title,draft);select(0);undo(null);offer(null)}}}/>
+      <div className="form-topline"><h2><PenLine size={17}/>填写文书</h2><button onClick={()=>{if(!hasContent(draft)||confirm('只清空当前草稿？其他草稿不变。')){save(periodDefaults(newDraft(form),period.term),stored?.title,draft);select(0);undo(null);pasting(false);fill('')}}}>清空草稿</button></div>
       <div className="school-term"><label>学年 <input className="doc-field" type="number" min="1900" max="2199" value={draft.year||''} onChange={e=>update({...draft,year:Number(e.target.value)})}/> 至 {draft.year?draft.year+1:'—'} 年</label>
        <select aria-label="学期" className="doc-field" value={draft.term} onChange={e=>update({...draft,term:e.target.value})}><option value="一">第一学期</option><option value="二">第二学期</option></select></div>
       <div className="doc-fields">
@@ -183,7 +190,7 @@ function Editor({form,back}:{form:SchoolForm;back:()=>void}){
         <button onClick={()=>expand(!expanded)}>{expanded?<ChevronUp size={14}/>:<ChevronDown size={14}/>}使用说明</button>
       </div>
       {expanded&&<p className="notes">可下载空白模板手写，也可在 Word 或 WPS 中继续编辑。优化语句使用本地规则，请核对人名、数字与事实。学校有统一格式时，请按校方要求调整后再提交。</p>}
-      <p className="notes">草稿仅在本次打开期间保留，关闭前请导出。</p>
+      <p className="notes">当前草稿自动保存在本机本学期。请在显示已保存后关闭窗口。</p>
     </section></div>
     <div className="preview-pane">
       <button className="zoom-preview" onClick={()=>grow(!tall)}><ChevronsUpDown size={14}/>{tall?'并排编辑':'放大预览'}</button>
@@ -210,11 +217,19 @@ function Editor({form,back}:{form:SchoolForm;back:()=>void}){
 }
 export default function Docs(){
  const [params,go]=useSearchParams()
+ const {data}=useStore()
+ const drafts=Object.entries(data.docDrafts||{}).sort((a,b)=>b[1].time.localeCompare(a[1].time))
+ const [temp]=useState(uid)
 
  const [kw,search]=useState(''),[category,filter]=useState('全部'),[order,sort]=useState('hot')
 
  const active=forms.find(f=>f.id===Number(params.get('form')))
- if(active)return <Editor key={active.id} form={active} back={()=>go({})}/>
+ if(active){
+   const requested=params.get('draft')
+   const candidate=requested&&/^[a-zA-Z0-9_-]{1,100}$/.test(requested)&&!Object.hasOwn(Object.prototype,requested)?requested:undefined
+   const id=candidate&&(!data.docDrafts?.[candidate]||data.docDrafts[candidate].form===draftCode(active.id))?candidate:drafts.find(([,d])=>d.form===draftCode(active.id))?.[0]||temp+'-'+active.id
+   return <Editor key={id} docId={id} form={active} back={()=>go({})}/>
+ }
  const q=kw.trim()
  const list=forms.filter(f=>(category==='全部'||f.category===category)&&(!q||[titleCode(f.id),f.name,f.category,...f.fields].join(' ').includes(q)))
  const position=(id:number)=>popular.includes(id)?popular.indexOf(id):id+100
@@ -225,10 +240,11 @@ export default function Docs(){
     <select className="doc-field" value={order} onChange={e=>sort(e.target.value)} aria-label="排列方式"><option value="hot">常用优先</option><option value="num">编号顺序</option></select></div>
   </header>
   <div className="doc-notice"><span><School size={20}/></span><div><strong>通用 Word 文书</strong><p>选择模板后可编辑、优化语句和预览。若学校有指定表格，请按校方要求调整格式。</p></div></div>
+  <DraftPicker forms={forms}/>
   <nav>{themes.map(t=><button key={t} onClick={()=>filter(t)} aria-pressed={category===t}>{t}</button>)}</nav>
   {!list.length?<p>未找到匹配的文书，请换个关键词试试。</p>:null}
   <div className="formcards">{list.map(f=>{
-    const draft=drafts.get(f.id)
+    const draft=drafts.find(([,d])=>d.form===draftCode(f.id))?.[1].value as SchoolDraft|undefined
     return <button key={f.id} data-form={f.id} onClick={()=>go({form:String(f.id)})}>
       <div className="doc-num"><FileCheck2 size={17}/> {titleCode(f.id)}</div>
       <div className="doc-name"><strong className="name-label">{f.name}</strong><p>{previewNames[f.id]||f.fields.slice(0,4).join('、')}</p></div>

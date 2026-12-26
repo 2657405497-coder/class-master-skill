@@ -1,9 +1,11 @@
+import {openSpaces} from './workspaces.mjs'
+import {appendRequest,clockStamp,excusedAt,leaveBoard,validateExtra} from './leave-service.mjs'
 // Node 22+. Only the compiled client is served. The roster and backups stay outside dist.
 import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, randomInt, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
@@ -92,20 +94,26 @@ function validate(data, legacy = false) {
         /^[0-7]$/.test(k) && isList(slots, s => isObject(s) && strings(s,['period','course','teacher']))), 422, '请检查课表格式。')
     }
   }
+  validateExtra(data,{validDay,check,isObject,isText})
   return data
 }
 
 // Construct a new object, never a censored copy. Fields added by future versions are private by default.
-function mobileView(data, day) {
+function mobileView(data, day, stamp, leaveOnly=false) {
   const students = data.students.filter(s => s.status === '在读').map(({id,name}) => ({id,name,status:'在读'}))
   const ids = new Set(students.map(s => s.id))
   const active = id => ids.has(id)
+  if(leaveOnly) return {
+    students,attendance:[],leaves:[],conduct:[],grades:[],dormChecks:[],contacts:[],talks:[],todos:[],keyDates:[],safetyChecks:[],
+    homework:[],seatPlan:null,dutyGroups:[],comments:[],
+    classInfo:{className:data.classInfo?.className??'',teacher:'',leaveOnly:true,leaveBoard:leaveBoard(data.leaves??[],active,day)}
+  }
   const p = data.seatPlan
-  const excused = (data.leaves ?? []).filter(r => active(r.studentId) && r.status === '已批准' && r.start <= day && r.end >= day)
+  const excused = (data.leaves ?? []).filter(r => active(r.studentId) && excusedAt(r,stamp))
   return {
     students,
     attendance: (data.attendance ?? []).filter(r => active(r.studentId) && r.date === day)
-      .map(({id,studentId,date,status}) => ({id,studentId,date,status})),
+      .map(({id,studentId,date,status}) => ({id,studentId,date,status:status==='病假'?'事假':status})),
     leaves: [], conduct: [], grades: [], dormChecks: [], contacts: [], talks: [], todos: [], keyDates: [], safetyChecks: [],
     homework: (data.homework ?? []).filter(r => !r.done).map(r => ({
       id:r.id, title:r.title, subject:r.subject, deadline:r.deadline, createdAt:r.createdAt,
@@ -113,7 +121,7 @@ function mobileView(data, day) {
     })),
     seatPlan: p ? {rows:p.rows, cols:p.cols, seats:p.seats.map(s => active(s) ? s : ''), note:'', createdAt:''} : null,
     dutyGroups: [], comments: [],
-    classInfo: {className:data.classInfo?.className ?? '', teacher:'', excusedToday:[...new Set(excused.map(r => r.studentId))]},
+    classInfo: {className:data.classInfo?.className ?? '', teacher:'', leaveBoard:leaveBoard(data.leaves??[],active,day), excusedToday:[...new Set(excused.map(r => r.studentId))]},
   }
 }
 
@@ -134,12 +142,19 @@ function applyMobile(data, before, incoming, day) {
     allowed(isList(missingIds, id => ids.has(id)) && isList(lateIds, id => ids.has(id)) && unique([...missingIds,...lateIds]))
     if (!isDeepStrictEqual(row,orig)) editable.set(row.id, {missingIds,lateIds})
   }
+  const originalRecords = new Map(before.attendance.map(r=>[r.studentId,r]))
+  const modifiedRecords = new Map(attendance.map(r=>[r.studentId,r]))
+  for(const sid of ids){
+    if(isDeepStrictEqual(originalRecords.get(sid),modifiedRecords.get(sid)))continue
+    allowed(!before.classInfo.excusedToday.includes(sid))
+    allowed(!['事假','病假'].includes(originalRecords.get(sid)?.status)&&!['事假','病假'].includes(modifiedRecords.get(sid)?.status))
+  }
   const next = { ...data }
   if (!isDeepStrictEqual(attendance,before.attendance)) {
     const other = (data.attendance ?? []).filter(r => r.date !== day || !ids.has(r.studentId))
     // Keep any private metadata on today's existing rows, even when the UI regenerates IDs.
     const previous = new Map((data.attendance ?? []).filter(r => r.date === day).map(r => [r.studentId,r]))
-    next.attendance = [...other, ...attendance.map(r => ({ ...previous.get(r.studentId), ...r }))]
+    next.attendance = [...other, ...attendance.map(r => isDeepStrictEqual(originalRecords.get(r.studentId),r) ? previous.get(r.studentId) : ({ ...previous.get(r.studentId), ...r }))]
   }
   if (editable.size) {
     next.homework = data.homework.map(r => {
@@ -152,7 +167,8 @@ function applyMobile(data, before, incoming, day) {
   return next
 }
 
-function dataStore(root) {
+function dataStore(root,id,clock,revision) {
+  const stampTag=value=>etag(Buffer.concat([Buffer.from(id+':'+revision()+':'),Buffer.from(value)]))
   const file = path.join(root, 'data.json')
   const folder = path.join(root, 'backups-pro')
   const conflict = () => { throw new ApiError(409, '本地文件已更新，请重新载入后核对。') }
@@ -171,9 +187,9 @@ function dataStore(root) {
     const raw = read()
     if (!raw) return null
     const data = validate(parse(raw), true)
-    const view = mobile ? mobileView(data,day) : data
+    const view = mobile ? mobileView(data,day,clockStamp(clock()),mobile==='leave') : data
     const body = mobile ? Buffer.from(JSON.stringify(view)) : raw
-    return { raw, data, view, body, tag:etag(body) }
+    return { raw, data, view, body, tag:stampTag(body) }
   }
   function backups() {
     if (!fs.existsSync(folder)) return []
@@ -228,7 +244,7 @@ function dataStore(root) {
     const body = Buffer.from(JSON.stringify(next))
     check(body.length <= MAX_BYTES,413,'文件超出大小限制。')
     replace(old?.raw,body)
-    return etag(mobile ? JSON.stringify(mobileView(next,day)) : body)
+    return stampTag(mobile ? JSON.stringify(mobileView(next,day,clockStamp(clock()))) : body)
   }
   return {snapshot, save, backups, restore}
 }
@@ -271,9 +287,9 @@ async function getJson(req, limit = MAX_BYTES) {
   }
   return parse(Buffer.concat(parts))
 }
-function privateAddresses() {
+function privateAddresses(includeVpn=false) {
   const addresses = Object.values(os.networkInterfaces()).flat().filter(n =>
-    n && !n.internal && n.family === 'IPv4' && /^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(n.address)
+    n && !n.internal && n.family === 'IPv4' && (includeVpn&&/^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(n.address) || /^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.|192\.168\.)/.test(n.address))
   ).map(n => n.address)
   return [...new Set(addresses)]
 }
@@ -296,7 +312,7 @@ function stop(server) {
   server.closeAllConnections()
 }
 function authenticate(req, session, now) {
-  check(session && session.expires > now,401,'分享已结束，请重新扫码。')
+  check(session && session.paired && session.expires > now,401,'分享已结束，请重新扫码。')
   const supplied = Buffer.from(req.headers.authorization ?? '')
   const required = Buffer.from('Bearer ' + session.token)
   check(supplied.length === required.length && timingSafeEqual(supplied,required),401,'请使用班主任提供的有效分享链接。')
@@ -309,7 +325,7 @@ export async function start({
   scheduleFile = null,
   demo = false, addresses = privateAddresses, now = Date.now,
 } = {}) {
-  const store = dataStore(path.resolve(dataDir))
+  const spaces = openSpaces(path.resolve(dataDir),{dataStore:(dir,id)=>dataStore(dir,id,now,()=>spaces.revision()),check,validate,limit:MAX_BYTES,now})
   let share = null, changing = false, closing = false
   const listeners = []
   const disable = () => {
@@ -321,25 +337,27 @@ export async function start({
   function shareState() {
     if (share && now() >= share.expires) disable()
     if (!share) return {enabled:false,urls:[]}
-    return { enabled:true, expiresAt:new Date(share.expires).toISOString(), urls:share.servers.map(s => {
+    return { enabled:true,scope:share.scope,paired:share.paired,locked:!!share.locked,pin:share.paired||share.locked?undefined:share.pin, expiresAt:new Date(share.expires).toISOString(), urls:share.servers.map(s => {
       const {address,port} = s.address()
-      return 'http://' + address + ':' + port + '/?mode=cadre&token=' + share.token
+      return 'http://' + address + ':' + port + '/?mode=cadre#invite=' + share.invite
     }) }
   }
-  async function changeShare(enabled) {
+  async function changeShare(enabled,address,scope='leave') {
+    check(!enabled||scope==='leave'||scope==='duty',400,'请选择允许的分享范围。')
     check(!changing,409,'正在调整分享设置，请稍后再试。')
     disable()
     if (!enabled) return shareState()
     changing = true
     try {
-      const ips = addresses()
+      spaces.writable()
+      const ips = address?addresses(true).filter(ip=>ip===address):addresses().slice(0,1)
       check(ips.length,503,'未找到可用的局域网地址，请确认电脑已连接校园网络或 Wi-Fi。')
       // Teacher and phone requests never use the same listener. Bind only to private NICs.
       const results = await Promise.allSettled(ips.map(ip => bind(ip,0,handler(true))))
       const servers = results.filter(r => r.status === 'fulfilled').map(r => r.value)
       if (closing) servers.forEach(stop)
       check(!closing && servers.length,503,'无法开启班干部分享，请检查网络设置。')
-      share = {servers, token:randomBytes(32).toString('base64url'), expires:now()+SHARE_MS,
+      share = {servers,scope,invite:randomBytes(24).toString('base64url'),paired:false,pin:String(randomInt(100000,1000000)),failures:0, token:randomBytes(32).toString('base64url'), expires:now()+SHARE_MS,
         timer:setTimeout(disable,SHARE_MS).unref()}
       return shareState()
     } finally { changing = false }
@@ -361,14 +379,67 @@ export async function start({
     check(!headers['sec-fetch-site'] || ['same-origin','none'].includes(headers['sec-fetch-site']),403,'请从工作台本身打开页面。')
     // A mobile browser cannot turn itself into a teacher by removing a URL parameter.
     const mobile = phone || headers.authorization !== undefined
+    const store=spaces.store()
+    const stamp=spaces.revision()
+    function stillHere(){
+      spaces.checkDisk()
+      check(stamp===spaces.revision(),409,'班级已切换，请刷新。')
+    }
+    if(pathname==='/api/pair'&&phone){
+      const body=await getJson(req,1024)
+      check(method==='POST'&&share&&share.expires>now()&&!share.paired&&!share.locked,401,'链接已配对或已失效，请联系班主任。')
+      check(body?.invite===share.invite,401,'请使用老师新发的完整链接。')
+      if(body.pin!==share.pin){
+        if(++share.failures>=5){share.locked=true;share.pin=undefined}
+        throw new ApiError(401,share.locked?'失败次数过多，请让老师关闭并重新开启。':'配对码错误，请向老师核对。')
+      }
+      share.paired=true
+      share.pin=undefined
+      return send(res,{token:share.token})
+    }
     if (mobile) {
       authenticate(req,share,now())
-      check(pathname === '/api/data',403,'分享模式无权访问此项。')
+      check(pathname === '/api/data'||pathname==='/api/mobile-leaves',403,'分享模式无权访问此项。')
+    }
+    if(pathname==='/api/mobile-leaves'){
+      check(mobile&&method==='POST',403,'仅限已配对的班干部代录。')
+      const body=await getJson(req,2048)
+      stillHere();spaces.writable();authenticate(req,share,now())
+      const snap=store.snapshot(false)
+      check(snap,404,'请联系班主任核对数据。')
+      const day=dateKey(now())
+      const next=appendRequest(snap.data,body,day,check,validDay,isObject)
+      store.save(next,snap.tag,false,day)
+      return send(res,{ok:true})
+    }
+    if(pathname==='/api/networks'){
+      check(get,405,'仅允许查询。')
+      return send(res,addresses(true).map(address=>({address,vpn:!addresses(false).includes(address)})))
+    }
+    if(pathname==='/api/workspaces'){
+      if(get)return send(res,spaces.describe())
+      const body=await getJson(req,MAX_BYTES+8192)
+      stillHere();check(!changing,409,'请等待分享状态更新。')
+      const result=spaces.change(body,headers['if-match'])
+      disable()
+      return send(res,result)
+    }
+    if(pathname.startsWith('/api/period/')){
+      check(get,405,'仅允许读取。')
+      const period=spaces.store(pathname.slice('/api/period/'.length)).snapshot(false)
+      check(period,404,'未找到该学期。')
+      return send(res,period.data)
     }
     if (pathname === '/api/data') {
+      if(!mobile){
+        res.setHeader('X-Period',spaces.info().id)
+        res.setHeader('X-Term',encodeURIComponent(spaces.info().term))
+        res.setHeader('X-Read-Only',spaces.info().archived?'1':'0')
+        res.setHeader('X-Revision',stamp)
+      }
       if (demo) res.setHeader('X-Class-Demo','1')
       if (get) {
-        const snapshot = store.snapshot(mobile,dateKey(now()))
+        const snapshot = store.snapshot(mobile&&share.scope==='leave'?'leave':mobile,dateKey(now()))
         if (!snapshot) {
           res.setHeader('ETag','"missing"')
           throw new ApiError(404,'未找到本机数据文件，请检查数据目录。')
@@ -377,7 +448,9 @@ export async function start({
         if (headers['if-none-match'] === snapshot.tag) {res.writeHead(304); res.end(); return}
         return send(res,snapshot.body)
       }
+      if(mobile)check(share.scope==='duty',403,'仅请假模式不能修改点名和作业。')
       const incoming = await getJson(req)
+      stillHere();spaces.writable()
       if (mobile) authenticate(req,share,now())
       const tag = store.save(incoming,headers['if-match'],mobile,dateKey(now()))
       res.setHeader('ETag',tag)
@@ -392,12 +465,14 @@ export async function start({
       if (get) return send(res,shareState())
       const body = await getJson(req,1024)
       check(isObject(body) && typeof body.enabled === 'boolean',400,'请指定分享状态。')
-      return send(res,await changeShare(body.enabled))
+      stillHere()
+      if(body.enabled)check(body.workspace===undefined||body.workspace===spaces.info().id,409,'请先刷新当前班级。')
+      return send(res,await changeShare(body.enabled,body.address,body.scope))
     }
     check(get,405,'不支持此请求方式。')
-    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'1.2',demo})
+    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'2.0',demo})
     if (pathname === '/api/timetable') {
-      return send(res,scheduleFile && fs.existsSync(scheduleFile) ? parse(fs.readFileSync(scheduleFile)) : {})
+      return send(res,spaces.info().id==='original' && scheduleFile && fs.existsSync(scheduleFile) ? parse(fs.readFileSync(scheduleFile)) : {})
     }
     if (pathname === '/api/backups') return send(res,store.backups())
     if (pathname.startsWith('/api/backups/')) return send(res,store.restore(pathname.slice('/api/backups/'.length)))

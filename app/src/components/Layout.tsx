@@ -14,12 +14,12 @@ import './layout.css'
 type Item=[string,string,LucideIcon,string?]
 const top:Item[]=[['/','今日工作台',House,'首页 总览'],['/classroom','我的教室',School,'点名 座位'],['/students','学生档案',Users,'花名册 名单 导入学籍 学籍信息'],['/attendance','考勤管理',CalendarCheck,'签到 出勤'],['/todo','工作日志',ListTodo,'待办 提醒'],['/dashboard','数据看板',LayoutDashboard,'统计']]
 const sections:{name:string,icon:LucideIcon,items:Item[]}[]=[
-  {name:'班级事务',icon:BookOpen,items:[['/leave','请假审批',FileCheck2],['/homework','作业催交',BookOpenCheck],['/conduct','德育量化',Medal,'加减分 奖惩'],['/dorm','宿舍管理',BedDouble],['/seats','座位与值日',Armchair,'卫生 打扫 替班 调班 轮值'],['/keydates','节点提醒',CalendarClock,'日程 日历']]},
+  {name:'班级事务',icon:BookOpen,items:[['/leave','请假与销假',FileCheck2],['/homework','作业催交',BookOpenCheck],['/conduct','德育量化',Medal,'加减分 奖惩'],['/dorm','宿舍管理',BedDouble],['/seats','座位与值日',Armchair,'卫生 打扫 替班 调班 轮值'],['/keydates','节点提醒',CalendarClock,'日程 日历']]},
   {name:'教学与成长',icon:GraduationCap,items:[['/grades','成绩管理',GraduationCap,'分数 导入 Excel excel 成绩表 热力图'],['/analytics','学情分析',BarChart3],['/comments','批量评语',Sparkles],['/pathways','升学规划',Compass],['/talks','谈心谈话',MessagesSquare]]},
   {name:'家校与安全',icon:ContactRound,items:[['/parents','家校沟通',PhoneCall,'家长 联系'],['/notices','通知中心',Megaphone],['/safety','安全应急',ShieldAlert]]},
   {name:'报告与文书',icon:BookMarked,items:[['/reports','班级报告',Newspaper,'日报 周报 月报'],['/docs','行政文书',Files,'模板 材料'],['/review','期末复盘',ClipboardList]]},
 ]
-const modules:Item[]=[...top,...sections.flatMap(g=>g.items),['/settings','数据与设置',Settings,'备份 还原 班干部 二维码']]
+const modules:Item[]=[...top,...sections.flatMap(g=>g.items),['/settings','数据与设置',Settings,'班级切换 学期 备份 还原 班干部 二维码']]
 function Finder({open,close}:{open:boolean;close:()=>void}){
   const {data}=useStore(), navigate=useNavigate()
   const [input,setInput]=useState(''),[pos,select]=useState(0)
@@ -46,7 +46,7 @@ function Saved(){
   return <span className={'saved '+state} role="status">{state==='writing'?<LoaderCircle className="animate-spin" size={15}/>:state==='ready'?<CircleCheckBig size={15}/>:<HardDrive size={15}/>}{{ready:'已存至本机',writing:'保存中',offline:'连接中断',conflict:'版本冲突',loading:'读取中',failed:'未保存'}[state]}</span>
 }
 export default function Layout(){
-  const {data,demo}=useStore(), {pathname}=useLocation()
+  const {data,demo,period}=useStore(), {pathname}=useLocation()
   const [drawer,open]=useState(false),[compact,collapse]=useState(false),[finder,find]=useState(false)
   const activeGroup=sections.find(s=>s.items.some(([path])=>path===pathname))
   const [expanded,expand]=useState(activeGroup?.name??'班级事务')
@@ -81,14 +81,14 @@ export default function Layout(){
     <header className="appbar">
       <button className="mobile-nav tool" onClick={()=>open(true)} aria-label="打开菜单"><Menu/></button>
       <button className="desktop-nav tool" onClick={()=>collapse(!compact)} aria-label="切换侧栏"><PanelLeft/></button>
-      <Link to="/" className="class-label">{data.classInfo.className}</Link><ChevronRight size={14} className="crumb"/><strong>{title}</strong>
+      <Link to="/settings?tab=classes" title={period.term+" · 切换班级"} className="class-label cm-switch">{data.classInfo.className} ⌄</Link><ChevronRight size={14} className="crumb"/><strong>{title}</strong>
       <button className="open-find" aria-label="搜索学生或功能" onClick={()=>find(true)}><Search size={17}/><span>搜索学生、功能</span><kbd>Ctrl K</kbd></button>
       <Saved/>
       <Link to="/settings?tab=share" className="tool" title="班干部扫码登录" aria-label="班干部分享"><QrCode/></Link>
       <Link to="/?focus=agenda" className="tool" aria-label="查看今日事项" title={'待办与审批 '+pending+' 项'}><Bell/>{pending>0&&<i/>}</Link>
       <Link to="/settings" className="avatar" aria-label="班级信息">{data.classInfo.teacher?.slice(0,1)||'师'}</Link>
     </header>
-    <main className="workspace"><div className="page">{demo&&<div className="mb-4 rounded-xl px-4 py-2 text-sm bg-amber-50 text-amber-900">这是独立的演示班，请只使用虚拟资料。正式使用请关闭演示窗口，再运行 start.cmd。</div>}<Outlet/></div></main>
+    <main className="workspace"><div className="page">{period.archived&&<div className="cm-readonly">正在查阅 {period.term} · 只读学期，不会写入修改。<Link to="/settings?tab=classes">切换或解除只读</Link></div>}{demo&&<div className="mb-4 rounded-xl px-4 py-2 text-sm bg-amber-50 text-amber-900">这是独立的演示班，请只使用虚拟资料。正式使用请关闭演示窗口，再运行 start.cmd。</div>}<Outlet/></div></main>
     {finder&&<Finder open close={()=>find(false)}/>}
   </div>
 }

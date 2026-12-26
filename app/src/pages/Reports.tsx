@@ -1,3 +1,4 @@
+import {reportLines} from '@/lib/reuse'
 import { exportWord } from '@/lib/word'
 import { localDate } from '@/lib/calendar'
 import { useMemo, useState } from 'react'
@@ -50,7 +51,7 @@ function report(data: AppData, title: string, from: string, to: string, extra = 
     `期间收到请假申请 ${leaves.length} 件${pending ? '，其中 ' + pending + ' 件待审批' : ''}。`,
   ]
   if (extra.trim()) lines.push('', '四、活动补充', extra.trim())
-  return lines.join('\n')
+  return lines.join('\n')+reportLines(data,from,to)
 }
 
 function monthReport(data: AppData, month: string) {
@@ -76,7 +77,8 @@ function CopyButton({ text }: { text: string }) {
 }
 
 export default function Reports() {
-  const { data } = useStore()
+  const {data:source,period} = useStore()
+  const data=useMemo(()=>({...source,classInfo:{...source.classInfo,className:source.classInfo.className+' · '+period.term}}),[source,period.term])
   const t = today()
 
   // 周报默认本周一 ~ 今天

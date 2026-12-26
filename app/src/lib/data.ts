@@ -36,7 +36,15 @@ export interface AttendanceRecord {
   status: AttStatus
 }
 
+export type LeaveSlot = '早读'|'上午'|'下午'|'晚自习'|'归寝'
+export type LeaveNotice = Pick<LeaveRequest,'studentId'|'start'|'end'|'startSlot'|'endSlot'> & {status:LeaveRequest['status']|'已销假'}
 export interface LeaveRequest {
+  startSlot?: LeaveSlot
+  endSlot?: LeaveSlot
+  expectedAt?: string
+  returnedAt?: string
+  source?: '班干部'|'离线交接'|'教师'
+  decidedAt?: string
   id: string
   studentId: string
   type: '事假' | '病假' | '公假'
@@ -66,6 +74,9 @@ export interface GradeRecord {
 }
 
 export interface DormCheck {
+  dueDate?: string
+  checkedAt?: string
+  resolution?: string
   id: string
   dorm: string
   date: string
@@ -74,6 +85,8 @@ export interface DormCheck {
 }
 
 export interface ContactRecord {
+  outcome?:string
+  writeForm?: boolean
   id: string
   studentId: string
   date: string
@@ -83,6 +96,9 @@ export interface ContactRecord {
 }
 
 export interface TalkRecord {
+  outcome?:string
+  reuse?: {report:boolean; comment:boolean; log:boolean; form?:boolean}
+  summary?: string
   id: string
   studentId: string
   date: string
@@ -166,7 +182,11 @@ export interface StudentComment {
   updatedAt: string
 }
 
+export type StoredForm = { title:string; time:string; form:string; value:object; previous?:object; studentId?:string; sourceId?:string; edited?:boolean }
 export interface AppData {
+  docDrafts?: Record<string,StoredForm>
+  care?: {enabled:boolean; days:number; pauses:Record<string,string>}
+  backupTerm?: string
   students: Student[]
   attendance: AttendanceRecord[]
   leaves: LeaveRequest[]
@@ -183,7 +203,7 @@ export interface AppData {
   dutyGroups: DutyGroup[]
   dormDuties?: (DutyMember & {dorm:string; date:string})[]
   comments: StudentComment[]
-  classInfo: { className: string; teacher: string; excusedToday?: string[]; timetable?: Record<number, CourseSlot[]> }
+  classInfo: { className: string; teacher: string; excusedToday?: string[]; leaveOnly?: boolean; leaveBoard?: LeaveNotice[]; timetable?: Record<number, CourseSlot[]> }
 }
 
 // ============ 班级初始选项 ============

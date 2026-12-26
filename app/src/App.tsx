@@ -1,3 +1,4 @@
+import './upgrade.css'
 import { lazy, Suspense, Component, type ReactNode } from 'react'
 import { Routes, Route, Navigate } from 'react-router'
 import { StoreProvider } from '@/lib/store'

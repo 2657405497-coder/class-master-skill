@@ -1,23 +1,24 @@
+import {stamp} from '@/lib/leave'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore, today, uid } from '@/lib/store'
 import type { AttStatus, Student } from '@/lib/data'
 import { dailyRoll, editRoll, matchesFilter, matchesStudent, validDate, type Change, type RollFilter } from './rollCore'
 export function useRoll(initialDate: string | null, cadre = false) {
   const { data, setData } = useStore()
-  const [now, setNow] = useState(today)
+  const [instant,setInstant]=useState(stamp),now=instant.slice(0,10)
   const [picked, setPicked] = useState(initialDate !== now && validDate(initialDate, now) && !cadre ? initialDate : '')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<RollFilter>('全部')
   const [history, setHistory] = useState<{ change: Change; date: string }[]>([])
   const [notice, setNotice] = useState('')
   const date = picked || now
-  const stats = useMemo(() => dailyRoll(data, date, cadre), [data, date, cadre])
+  const stats = useMemo(() => dailyRoll(data, date, cadre,instant), [data, date, cadre,instant])
   const visible = stats.students.filter(s => matchesStudent(s, query) && matchesFilter(stats.records.get(s.id), filter))
   const last = history.at(-1)
   const canUndo = last?.date === date && last.change.matches(data, true)
 
   useEffect(() => {
-    const update = () => setNow(today())
+    const update = () => setInstant(stamp())
     const clock = window.setInterval(update, 30000)
     window.addEventListener('focus', update)
     return () => {
@@ -50,6 +51,7 @@ export function useRoll(initialDate: string | null, cadre = false) {
   }
 
   function mark(s: Student, status: AttStatus | null) {
+    if(cadre&&(stats.excused.has(s.id)||['病假','事假'].includes(status||'')||['病假','事假'].includes(stats.records.get(s.id)||''))){setNotice('请到请假页代录，已批假由老师核实。');return}
     commit(editRoll(data, date, new Map([[s.id, status]]), [], s.name + ' · ' + (status ?? '已清除'), uid))
   }
 

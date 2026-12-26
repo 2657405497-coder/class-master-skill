@@ -34,7 +34,7 @@ function ExcelArt(){
 }
 
 export default function Grades(){
- const {data,setData,state}=useStore()
+ const {data,setData,state,period}=useStore()
  const [params,navigate]=useSearchParams()
  const initial=defaultExam(data.grades,params.get('exam'))
  const [batch,choose]=useState(initial)
@@ -123,7 +123,7 @@ export default function Grades(){
     const names=template?(exam.includes('技能')?[SKILL_SUBJECT]:[...new Set([...SUBJECTS,...model.subjects])]):model.subjects
     const className=data.classInfo.className||'我的班级'
     const result=await gradeWorkbook({className,exam,subjects:names,rows:model.rows.map(r=>({name:r.name,studentNo:r.studentNo,scores:r.scores}))},template)
-    downloadBlob(result,className+'_'+exam+(template?'_成绩录入模板':'_成绩与热力图'))
+    downloadBlob(result,className+'_'+period.term+'_'+exam+(template?'_成绩录入模板':'_成绩与热力图'))
    }catch(e){toast.error(e instanceof Error?e.message:'Excel 导出失败，请重试。')}finally{save(false)}
  }
  function changeScore(){

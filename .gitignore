@@ -23,3 +23,10 @@ app/dist/
 *.tsbuildinfo
 .DS_Store
 Thumbs.db
+
+# Portable runtime and any incomplete Windows downloads
+/runtime/
+/prepare-*/
+workspace-index.json
+workspaces/
+*.exe

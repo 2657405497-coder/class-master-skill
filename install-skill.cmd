@@ -1,15 +1,26 @@
 @echo off
 setlocal
+chcp 65001 >nul
 pushd "%~dp0" || exit /b 1
-where node.exe >nul 2>&1
-if errorlevel 1 (
-  echo Please install Node.js 22 or newer from https://nodejs.org/ and retry.
-  pause
-  popd
-  exit /b 1
-)
-node.exe install-skill.mjs
+set "RUNTIME="
+set "ELECTRON_RUN_AS_NODE="
+set "NODE_OPTIONS="
+if exist "runtime\node.exe" set "RUNTIME=%CD%\runtime\node.exe"
+if defined RUNTIME goto run
+for %%N in (node.exe) do set "RUNTIME=%%~$PATH:N"
+if defined RUNTIME goto run
+echo 未找到 Node.js 运行环境。
+echo Windows x64 电脑请使用完整的免安装包，或联网双击 prepare-windows.cmd 一次。
+echo 不会自动下载。也可以自行安装 Node.js 22 或更新版本。
+set "rc=1"
+goto done
+:run
+set "EXTRA="
+if /i "%~1"=="--check" set "EXTRA=--check"
+if /i "%~1"=="--no-open" set "EXTRA=--no-open"
+"%RUNTIME%" "install-skill.mjs"
 set "rc=%errorlevel%"
+:done
 popd
-pause
+if not "%~1"=="--quiet" pause
 exit /b %rc%

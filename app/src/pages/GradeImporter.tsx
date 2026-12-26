@@ -120,7 +120,7 @@ function Review({plan,sheets,students,overwrite}:{plan:ImportPlan;sheets:Sheet[]
 
 type Props={fileName:string;source:InputSheet[];exam:string;cancel:()=>void;commit:(plan:ImportPlan,exam:string,overwrite:boolean)=>void}
 export default function GradeImporter({fileName,source,exam,cancel,commit}:Props){
- const {data,state}=useStore()
+ const {data,state,period}=useStore()
  const [book,write]=useState(()=>bySheet(source))
  const {sheets,index,selected}=book
  const [batch,setBatch]=useState(exam)
@@ -149,7 +149,7 @@ export default function GradeImporter({fileName,source,exam,cancel,commit}:Props
  }
  const label=(c:number,s:string)=>c<0?'':letter(c)+' 列'+s
  return <Dialog open onOpenChange={o=>{if(!o)cancel()}}><DialogContent className="gi-dialog" onPointerDownOutside={e=>e.preventDefault()}>
-    <div className="gi-heading"><span><FileSpreadsheet size={23}/></span><div><DialogTitle>核对导入成绩</DialogTitle><DialogDescription>{short(fileName,52)} · 仅在本机读取</DialogDescription></div></div>
+    <div className="gi-heading"><span><FileSpreadsheet size={23}/></span><div><DialogTitle>核对导入成绩</DialogTitle><DialogDescription>{data.classInfo.className} · {period.term} · {short(fileName,52)} · 仅在本机读取</DialogDescription></div></div>
     <div className="gi-body">
       <div className="gi-toolbar">
         <label>导入到<ExamChoice extra={exam} label="导入到" value={batch} change={v=>{setBatch(v);replace(false)}}/></label>

@@ -35,6 +35,8 @@ export function withoutStudents(data: AppData, ids: Set<string>): AppData {
     contacts: data.contacts.filter(keep),
     talks: data.talks.filter(keep),
     comments: data.comments.filter(keep),
+    ...(data.docDrafts?{docDrafts:Object.fromEntries(Object.entries(data.docDrafts).filter(([,d])=>!d.studentId||!ids.has(d.studentId)))}:{}),
+    ...(data.care?{care:{...data.care,pauses:Object.fromEntries(Object.entries(data.care.pauses).filter(([id])=>!ids.has(id)))}}:{}),
     todos: data.todos.filter(t => !reminders.has(t.id)),
     seatPlan: data.seatPlan && { ...data.seatPlan, seats: data.seatPlan.seats.map(id => ids.has(id) ? '' : id) },
     dutyGroups: data.dutyGroups.map(g => ({ ...g,

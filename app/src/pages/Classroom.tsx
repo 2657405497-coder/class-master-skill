@@ -1,3 +1,4 @@
+import PhoneLeave from '@/components/PhoneLeave'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Armchair, BookOpenCheck, CalendarDays, ChevronRight, ClipboardCheck, GraduationCap, LayoutGrid, ListChecks, PenLine, School, Sparkles, Star } from 'lucide-react'
@@ -14,6 +15,7 @@ import LiveClassroom from './LiveClassroom'
 import { Pupil } from './RoomArtwork'
 
 const tabs = {
+  leave: {icon:CalendarDays,label:'请假'},
   daily: { icon: School, label: '日常' },
   attendance: { icon: ClipboardCheck, label: '考勤' },
   conduct: { icon: Sparkles, label: '点评' },
@@ -46,7 +48,7 @@ export default function Classroom() {
   const { data } = useStore()
   const cadre = isCadreMode()
   const [params, setParams] = useSearchParams()
-  const modes: Mode[] = cadre ? ['attendance', 'homework'] : Object.keys(tabs) as Mode[]
+  const modes: Mode[] = cadre ? data.classInfo.leaveOnly?['leave']:['attendance', 'homework', 'leave'] : Object.keys(tabs).filter(k=>k!=='leave') as Mode[]
   const mode = modes.find(m => m === params.get('tab')) ?? modes[0]
   const roll = useRoll(mode === 'attendance' ? params.get('date') : null, cadre)
   const displayDay = mode === 'attendance' ? roll.date : roll.now
@@ -94,7 +96,7 @@ export default function Classroom() {
     const state = mode === 'homework' ? task && workState(task, s.id) : status
     const text = mode === 'grades' ? grade === undefined ? '未录入' : grade + ' 分'
       : mode === 'homework' ? state ?? '暂无作业'
-      : status ?? (roll.excused.has(s.id) ? '已批假' : '未登记')
+      : cadre&&status==='事假'?'请假':status ?? (roll.excused.has(s.id) ? '已批假' : '未登记')
     return <button className="cr-desk" key={s.id} title={s.name + ' · ' + text}
       data-status={mode === 'grades' ? undefined : state} onClick={() => setStudentId(s.id)}
       disabled={mode === 'homework' && !task}>
@@ -106,7 +108,7 @@ export default function Classroom() {
   return <div className="cr-app">
     <header className="cr-heading">
       <div>
-        <h1>{cadre ? '班级值勤' : '我的教室'}</h1>
+        <h1>{cadre ? data.classInfo.leaveOnly?'请假登记':'班级值勤' : '我的教室'}</h1>
         <p>{roll.students.length} 人 · {displayDay} · 星期{'日一二三四五六'[new Date(displayDay).getUTCDay()]}</p>
       </div>
       {!cadre && <div className="cr-line">
@@ -128,6 +130,7 @@ export default function Classroom() {
           <button className="cr-btn" onClick={()=>setStudio(!studio)}>{studio?<LayoutGrid size={15}/>:<School size={15}/>}{studio?'简洁名单':'动态教室'}</button>
         </div>}
       </div>
+      {mode==='leave'?<PhoneLeave/>:<>
       {mode === 'attendance' && <div className="cr-toolbar cr-strip">
         <div className="cr-line">
           <span>已登记 <b>{roll.records.size} / {roll.students.length}</b></span>
@@ -185,13 +188,14 @@ export default function Classroom() {
       {!studio && remaining.length > 0 && <p className="cr-caption">未排入座位的学生 · {remaining.length} 人</p>}
       {!studio && <div className="cr-desks">{(usePlan ? remaining : roll.visible).map(s=>desk(s))}</div>}
       {!roll.visible.length && <EmptyRoll roll={roll} />}
+      </>}
     </section>
     {!cadre && mode === 'daily' && <Summary data={data} roll={roll} />}
     {selected && (mode === 'daily' || mode === 'grades')
       ? <StudentSheet student={selected} averages={averages} onClose={() => setStudentId('')} />
       : <Dialog open={!!selected} onOpenChange={open => { if (!open) setStudentId('') }}>
         {selected && <DialogContent className="cr-dialog" onKeyDown={event => {
-          if (mode !== 'attendance' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-6]$/.test(event.key)) return
+          if (cadre || mode !== 'attendance' || event.repeat || event.altKey || event.ctrlKey || event.metaKey || !/^[1-6]$/.test(event.key)) return
           event.preventDefault()
           roll.mark(selected, statuses[Number(event.key) - 1])
           setStudentId('')
@@ -206,10 +210,11 @@ export default function Classroom() {
           </DialogHeader>
           {mode === 'attendance' && <>
             {roll.excused.has(selected.id) && <p className="cr-explain">当日已批准请假，请先核实再选择考勤状态。</p>}
-            <div className="cr-choices">{statuses.map(status => <button key={status} data-status={status}
+            {cadre&&<button className="cr-link" onClick={()=>navigate('leave')}>请假进度与代录</button>}
+            <div className="cr-choices">{statuses.filter(status=>!cadre||(!['病假','事假'].includes(status)&&!roll.excused.has(selected.id)&&roll.records.get(selected.id)!=='事假')).map(status => <button key={status} data-status={status}
               aria-pressed={roll.records.get(selected.id) === status}
               onClick={() => { roll.mark(selected, status); setStudentId('') }}>{status}</button>)}</div>
-            {roll.records.has(selected.id) && <button className="cr-btn" onClick={() => { roll.mark(selected, null); setStudentId('') }}>恢复为未登记</button>}
+            {roll.records.has(selected.id) && (!cadre||(!roll.excused.has(selected.id)&&roll.records.get(selected.id)!=='事假')) && <button className="cr-btn" onClick={() => { roll.mark(selected, null); setStudentId('') }}>恢复为未登记</button>}
           </>}
           {mode === 'conduct' && <div className="cr-choices cr-conduct">{conductActions.map(({ points, category }) =>
             <button key={category} data-status={points > 0 ? '出勤' : '旷课'} onClick={() => {

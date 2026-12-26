@@ -1,3 +1,4 @@
+import DormIssues from '@/components/DormIssues'
 import { localDate } from '@/lib/calendar'
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,7 +39,7 @@ export default function Dorm() {
     data.dormChecks.filter((c) => c.dorm === dorm).sort((a, b) => b.date.localeCompare(a.date))[0]
 
   const submit = () => {
-    if(!form.date || !Number.isFinite(form.score) || form.score<0 || form.score>100) return alert("请核对检查日期及分数（0 至 100）")
+    if(!form.date || form.date>today() || !form.dorm.trim() || !Number.isFinite(form.score) || form.score<0 || form.score>100) return alert("请核对宿舍、检查日期（不晚于今天）及分数（0 至 100）")
     setData((prev) => ({ ...prev, dormChecks: [{ id: uid(), ...form }, ...prev.dormChecks] }))
     setOpen(false)
     setForm({ dorm: DORMS[0] ?? '', date: today(), score: 90, issue: '' })
@@ -55,7 +56,7 @@ export default function Dorm() {
         <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4 mr-1" />登记检查</Button>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue={new URLSearchParams(location.search).get('tab')==='ranking'?'ranking':'overview'}>
         <TabsList>
           <TabsTrigger value="overview">宿舍总览</TabsTrigger>
           <TabsTrigger value="ranking">周卫生排名与整改</TabsTrigger>
@@ -170,13 +171,11 @@ function DormRanking() {
   }, [])
 
   const rows = DORMS.map((dorm) => {
-    const checks = data.dormChecks.filter((c) => c.dorm === dorm && c.date >= weekStart)
+    const checks = data.dormChecks.filter((c) => c.dorm === dorm && c.date >= weekStart && c.date<=today())
     const avg = checks.length ? Math.round(checks.reduce((s, c) => s + c.score, 0) / checks.length) : null
-    const issues = checks.filter((c) => c.issue).map((c) => c.issue)
-    return { dorm, avg, issues, count: checks.length }
+    return { dorm, avg, count: checks.length }
   }).sort((a, b) => (b.avg ?? 0) - (a.avg ?? 0))
 
-  const rectifications = rows.filter((r) => r.issues.length > 0)
 
   return (
     <div className="grid lg:grid-cols-2 gap-4">
@@ -194,20 +193,7 @@ function DormRanking() {
           ))}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">整改清单</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {rectifications.length === 0 && <p className="text-sm text-slate-400 py-6 text-center">本周没有需要整改的问题 🎉</p>}
-          {rectifications.map((r) => (
-            <div key={r.dorm} className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
-              <div className="font-medium text-amber-800">{r.dorm}</div>
-              <ul className="mt-1 space-y-0.5 text-amber-700 text-xs">
-                {[...new Set(r.issues)].map((iss) => <li key={iss}>· {iss}（限期本周内整改，复查销号）</li>)}
-              </ul>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <DormIssues/>
     </div>
   )
 }

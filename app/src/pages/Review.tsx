@@ -1,5 +1,6 @@
+import {reviewScope} from '@/lib/study'
 import { exportWord } from '@/lib/word'
-import { localDate, term } from '@/lib/calendar'
+import { localDate } from '@/lib/calendar'
 import { useMemo, useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -18,7 +19,14 @@ function csvRow(values:(string|number)[]) {
   }).join(',')
 }
 export default function Review() {
-  const { data } = useStore()
+  const {data:source,period} = useStore()
+  const finals=Array.from(new Set(source.grades.map(g=>g.exam)))
+  const probable=finals.filter(x=>x.includes('期末'))
+  const [chosen,choose]=useState<string|null>(null)
+  const exam=chosen??(probable.length===1?probable[0]:'')
+  const [from,start]=useState(''), [to,end]=useState('')
+  const data=useMemo(()=>reviewScope(source,exam,from,to),[source,exam,from,to])
+  const range=from||to?(from||'学期初')+' 至 '+(to||'学期末'):'全学期'
   const [summary, setSummary] = useState('')
 
   // ===== 学期数据汇总 =====
@@ -29,7 +37,7 @@ export default function Review() {
     const attRate = att.length ? Math.round((present / att.length) * 1000) / 10 : 0
     const absent = att.filter((a) => a.status === '旷课').length
     const approvedLeaves = data.leaves.filter((l) => l.status === '已批准').length
-    const finalGrades = data.grades.filter((g) => g.exam.includes('期末'))
+    const finalGrades = data.grades
     const avgScore = finalGrades.length ? Math.round((finalGrades.reduce((a, b) => a + b.score, 0) / finalGrades.length) * 10) / 10 : 0
     const passRate = finalGrades.length ? Math.round((finalGrades.filter((g) => g.score >= 60).length / finalGrades.length) * 100) : 0
     return { active: active.length, total: data.students.length, attRate, absent, approvedLeaves, avgScore, passRate, talks: data.talks.length, contacts: data.contacts.length, conduct: data.conduct.length }
@@ -46,7 +54,7 @@ export default function Review() {
 
   // ===== 评优推荐（操行 50% + 出勤 30% + 成绩 20% 综合分） =====
   const recommendations = useMemo(() => {
-    const finalGrades = data.grades.filter((g) => g.exam.includes('期末'))
+    const finalGrades = data.grades
     const subjects=new Set(finalGrades.map(g=>g.subject))
     return data.students
       .filter(s=>s.status==='在读' && subjects.size>0 && data.attendance.some(a=>a.studentId===s.id) && new Set(finalGrades.filter(g=>g.studentId===s.id).map(g=>g.subject)).size===subjects.size)
@@ -65,12 +73,12 @@ export default function Review() {
 
   const genSummary = () => {
     setSummary(
-      `班主任学期工作总结\n（${term()}）\n班级：${data.classInfo?.className ?? CLASS_NAME}\n${'─'.repeat(40)}\n\n` +
+      `班主任学期工作总结\n（${period.term} · ${range}）\n班级：${data.classInfo?.className ?? CLASS_NAME}\n${'─'.repeat(40)}\n\n` +
       `一、班级基本情况\n本班共有学生 ${stats.total} 人，在读 ${stats.active} 人。以下统计取自当前工作台的存档记录。\n\n` +
       `二、常规管理成效\n1. 考勤管理：${data.attendance.length?'累计登记 '+data.attendance.length+' 人次，出勤率 '+stats.attRate+'%，旷课 '+stats.absent+' 人次。':'暂无考勤记录。'}\n` +
       `2. 请假管理：规范请假审批流程，本学期批准请假 ${stats.approvedLeaves} 人次，全部登记入账。\n` +
       `3. 德育量化：累计登记奖惩记录 ${stats.conduct} 条，操行评定优秀 ${conductTable.filter((c) => c.level === '优秀').length} 人、不合格 ${conductTable.filter((c) => c.level === '不合格').length} 人。\n\n` +
-      `三、学业与技能培养\n${data.grades.some(g=>g.exam.includes('期末'))?'期末成绩平均分 '+stats.avgScore+' 分，及格率 '+stats.passRate+'%。':'暂无期末成绩记录。'}\n\n` +
+      `三、学业与技能培养\n${data.grades.length>0?exam+' 已录科目平均分 '+stats.avgScore+' 分，及格率 '+stats.passRate+'%。':'未选考试或暂无成绩记录。'}\n\n` +
       `四、德育与家校工作\n本学期开展谈心谈话 ${stats.talks} 人次，家校联系 ${stats.contacts} 人次。\n\n` +
       `五、存在不足与改进方向\n1. 结合成绩与谈话记录，梳理需要补充学习支持的学生。\n2. 结合宿舍检查记录，完善值日轮换安排。\n3. 升学规划指导需前置，帮助学生尽早明确职教高考、单招或就业方向。\n\n` +
       `班主任签名：____________\n${localDate()}`,
@@ -82,7 +90,7 @@ export default function Review() {
     const blob = new Blob(['﻿' + [head, ...rows].join('\n')], { type: 'text/csv;charset=utf-8' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `${name}_${localDate()}.csv`
+    a.download = [data.classInfo.className,period.term,name,localDate()].join('_').replace(/[\\/:*?"<>|]/g,'-')+'.csv'
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -91,9 +99,18 @@ export default function Review() {
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-slate-800">数据统计与期末复盘</h1>
-        <p className="text-sm text-slate-500 mt-1">自动拉取全学期数据，一键生成总结、操行评定与评优推荐</p>
+        <p className="text-sm text-slate-500 mt-1">按班级与学期汇总。旧数据可用日期范围筛选，考试单独选择。</p>
       </div>
 
+      <section className="cm-pane">
+        <h2>{data.classInfo.className} · {period.term}</h2>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <label>起始日期<input type="date" value={from} max={to||undefined} onChange={e=>{const v=e.target.value;if(v&&to&&v>to)return alert('起始日期须早于或等于截止日期');start(v);setSummary('')}}/></label>
+          <label>截止日期<input type="date" value={to} min={from||undefined} onChange={e=>{const v=e.target.value;if(v&&from&&v<from)return alert('截止日期须晚于或等于起始日期');end(v);setSummary('')}}/></label>
+          <label>本次复盘的考试<select value={exam} onChange={e=>{choose(e.target.value);setSummary('')}}><option value="">{probable.length>1?'有多场期末考试，请选择':'暂不统计成绩'}</option>{finals.map(x=><option key={x}>{x}</option>)}</select></label>
+        </div>
+        <p>日期筛选考勤、操行、谈话、家校记录及相交的假期。成绩只取选中的一场，按已录科目计算均分，60 分为及格参考线。</p>
+      </section>
       <Tabs defaultValue="summary">
         <TabsList>
           <TabsTrigger value="summary">学期工作总结</TabsTrigger>
@@ -106,7 +123,7 @@ export default function Review() {
             <CardContent className="p-4 space-y-3">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-center text-sm">
                 <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-bold">{data.attendance.length?stats.attRate+'%':'—'}</div><div className="text-xs text-slate-400">学期出勤率</div></div>
-                <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-bold">{data.grades.some(g=>g.exam.includes('期末'))?stats.avgScore:'—'}</div><div className="text-xs text-slate-400">期末平均分</div></div>
+                <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-bold">{data.grades.length>0?stats.avgScore:'—'}</div><div className="text-xs text-slate-400">期末平均分</div></div>
                 <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-bold">{stats.talks}</div><div className="text-xs text-slate-400">谈心谈话次数</div></div>
                 <div className="rounded-lg bg-slate-50 p-3"><div className="text-lg font-bold">{stats.contacts}</div><div className="text-xs text-slate-400">家校联系次数</div></div>
               </div>
@@ -167,7 +184,7 @@ export default function Review() {
               </div>
             </CardHeader>
             <CardContent className="space-y-2">
-              {!recommendations.length&&<p className="text-sm py-5 text-slate-500">暂无足够的考勤和期末成绩记录，无法生成推荐名单。</p>}
+              {!recommendations.length&&<p className="text-sm py-5 text-slate-500">暂无足够的考勤和所选考试成绩记录，无法生成推荐名单。</p>}
               {recommendations.slice(0, 8).map((r, i) => (
                 <div key={r.student.id} className="flex items-center gap-3 rounded-md border border-slate-200 p-3">
                   {i < 5 ? <Trophy className={`h-5 w-5 ${i === 0 ? 'text-amber-500' : 'text-slate-400'}`} /> : <span className="w-5 text-center text-xs text-slate-400">{i + 1}</span>}
@@ -177,7 +194,7 @@ export default function Review() {
                   <Badge variant={i < 5 ? 'default' : 'secondary'} className={i < 5 ? 'bg-amber-500 hover:bg-amber-500' : ''}>综合 {r.score}</Badge>
                 </div>
               ))}
-              <p className="text-xs text-slate-400 pt-1">仅列出有考勤记录且本次已录入的期末科目全部齐全的在读学生。综合分仅供人工复核，评优以学校办法为准。</p>
+              <p className="text-xs text-slate-400 pt-1">仅列出有考勤记录且本次已录入的考试科目全部齐全的在读学生。综合分仅供人工复核，评优以学校办法为准。</p>
             </CardContent>
           </Card>
         </TabsContent>

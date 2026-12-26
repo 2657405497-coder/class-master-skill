@@ -36,6 +36,11 @@ export default function Attendance() {
       <Link className="cr-link" to={'/classroom?tab=attendance&date=' + roll.date}><Armchair size={16} />按座位点名</Link>
     </div>
     {report ? <Report roll={roll} /> : <>
+      <div className="cm-quick-roll">
+        {(['未登记','异常','全部'] as const).map(k=><button key={k} aria-pressed={roll.filter===k} onClick={()=>{
+          roll.setFilter(k);roll.setQuery('');document.getElementById('checklist')?.scrollIntoView({block:'start'})
+        }}>{k} {k==='未登记'?roll.pending.length:k==='异常'?abnormal.length:roll.students.length}</button>)}
+      </div>
       <section className="cr-card cr-stats">
         <div className="cr-meter">
           <div><b>{count}</b> / {roll.students.length} 人已登记<span>出勤率 <strong>{rate === null ? '—' : rate + '%'}</strong></span></div>
@@ -50,7 +55,7 @@ export default function Attendance() {
         </div>
       </section>
 
-      <section className="cr-card cr-roll">
+      <section id="checklist" className="cr-card cr-roll">
         <div className="cr-toolbar">
           <div className="cr-line"><StudentSearch roll={roll} /><StatusFilter roll={roll} /></div>
           <div className="cr-line cr-actions"><Undo roll={roll} /><FillRoll roll={roll} /></div>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>请假交接单 · 离线填写</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f0;color:#163f35;font:16px/1.55 "Microsoft YaHei",sans-serif}main{max-width:500px;margin:auto;padding:24px 14px}form{background:white;padding:20px;border:1px solid #dce7e1;border-radius:18px;display:grid;gap:14px}h1{font-size:25px;margin:5px 0}p{font-size:14px;color:#4b625b;margin:6px 0 12px}strong{color:#bb4a24;font-size:14px}label{display:grid;gap:4px;font-weight:600;font-size:14px;min-width:0}input,select,textarea,button{padding:10px;border:1px solid #ccd8d1;border-radius:10px;width:100%;font:16px/1.45 inherit;font-family:inherit;font-size:16px;min-width:0;min-height:44px;background:white;color:#123b34}button{background:#185e4f;color:white;border:none;cursor:pointer}textarea{margin-bottom:8px;resize:vertical}.row{display:grid;grid-template-columns:1.65fr 1fr;gap:10px}#msg{color:#974326}footer{font-size:13px;color:#50665c;padding:12px 3px}</style></head><body>
+<main><strong>班主任工作台 · 离线工具</strong><h1>请假交接单</h1><p>这里不会联网，也不会自动提交。请先向老师确认学生代号，只填写代号和时段。</p>
+<form id="form">
+<label>学生代号<input id="who" required pattern="[sS][0-9]{3,6}" maxlength="7" placeholder="例如 S123456" autocomplete="off"></label>
+<div class="row"><label>开始日期<input id="start" type="date" required></label><label>开始时段<select id="first"></select></label></div>
+<div class="row"><label>结束日期<input id="end" type="date" required></label><label>结束时段<select id="last"></select></label></div>
+<button type="submit">生成交接文字</button><div id="res" hidden><label>仅私发给老师<textarea id="txt" readonly rows="3"></textarea></label><button type="button" id="copy">复制文字</button></div>
+<div id="msg" role="status"></div></form><footer>不要附姓名、证件、病情或请假事由。由老师核对身份并批准后生效。请勿发到班群。</footer></main>
+<script>
+const el=id=>document.getElementById(id),slots=['早读','上午','下午','晚自习','归寝'],d=new Date()
+for(let a of ['first','last'])for(let s of slots)el(a).add(new Option(s,s))
+el('last').selectedIndex=4
+el('start').value=el('end').value=[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+el('form').oninput=()=>{el('res').hidden=true;el('msg').textContent=''}
+el('start').onchange=()=>{if(el('end').value<el('start').value)el('end').value=el('start').value}
+el('form').onsubmit=e=>{
+ e.preventDefault()
+ if(el('start').value>el('end').value||el('start').value===el('end').value&&el('first').selectedIndex>el('last').selectedIndex){el('msg').textContent='请核对起止日期和时段。';return}
+ el('txt').value=['请假单',el('who').value.trim().toUpperCase(),el('start').value,el('first').value,el('end').value,el('last').value].join(' ')
+ el('res').hidden=false;el('msg').textContent='请复制后单独发给老师，尚未提交。'
+}
+el('copy').onclick=async()=>{el('txt').select();try{await navigator.clipboard.writeText(el('txt').value);el('msg').textContent='已复制，请私发给老师。'}catch{el('msg').textContent='请长按文字，选择复制。'}}
+</script></body></html>

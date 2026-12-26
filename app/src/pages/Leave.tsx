@@ -1,215 +1,165 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
-import { toast } from 'sonner'
-import { dutyForDate, weekDates } from '@/lib/duty'
-import { Card, CardContent } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Check, X, Plus } from 'lucide-react'
-import { useStore, uid, today } from '@/lib/store'
-import type { LeaveRequest } from '@/lib/data'
+import {useState,useEffect} from 'react'
+import {Link} from 'react-router'
+import {toast} from 'sonner'
+import {Plus,CalendarCheck,Check,ClipboardPaste,Clock3,Download,Smartphone,ArrowUpRight,SquarePen} from 'lucide-react'
+import {Button} from '@/components/ui/button'
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from '@/components/ui/dialog'
+import {useStore,uid,today} from '@/lib/store'
+import type {LeaveRequest} from '@/lib/data'
+import {dutyForDate,weekDates} from '@/lib/duty'
+import {LeaveTimes} from '@/components/LeaveTimes'
+import {stamp,from,expected,until,late,overlap,spanText,statusText,decodeHandoff,shareCode} from '@/lib/leave'
 
-export default function Leave() {
-  const { data, setData, studentById } = useStore()
-  const [tab, setTab] = useState('待审批')
-  const [open, setOpen] = useState(() => new URLSearchParams(location.search).get('new')==='1')
-  const [form, setForm] = useState({ studentId: '', type: '事假' as LeaveRequest['type'], start: today(), end: today(), reason: '' })
-
-  const list = data.leaves
-    .filter((l) => l.status === tab)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-
-  function dutyConflict(l: LeaveRequest){
-    return data.dutyGroups.flatMap(g=>g.start?weekDates(g.start):[])
-      .filter(day=>day>=l.start&&day<=l.end&&dutyForDate(data.dutyGroups,day)?.some(m=>m.studentId===l.studentId)).sort()
+const blank=():LeaveRequest=>({id:'',studentId:'',type:'事假',start:today(),end:today(),startSlot:'早读',endSlot:'归寝',reason:'',expectedAt:today()+'T23:59',createdAt:today(),status:'待审批',source:'教师'})
+const tabs=['待审批','待销假','已批准','已销假','已驳回','全部','月度台账'] as const
+type Tab=typeof tabs[number]
+export default function Leave(){
+  const {data,setData,studentById,state,period}=useStore()
+  const params=new URLSearchParams(location.search)
+  const [tab,choose]=useState<Tab>(params.get('tab')==='returns'?'待销假':params.get('tab')==='all'?'全部':'待审批')
+  const [now,clock]=useState(stamp),[q,search]=useState(''),[form,edit]=useState<LeaveRequest|null>(()=>params.get('new')==='1'?blank():null)
+  const [back,returning]=useState<LeaveRequest|null>(null),[when,pick]=useState(stamp)
+  const [slip,open]=useState(false),[text,enter]=useState(''),[filter,find]=useState('')
+  const [issue,warn]=useState('')
+  useEffect(()=>{const tick=setInterval(()=>clock(stamp()),15000);return()=>clearInterval(tick)},[])
+  const ready=state==='ready'&&!period.archived
+  const waiting=data.leaves.filter(r=>r.status==='待审批')
+  const active=data.leaves.filter(r=>r.status==='已批准'&&!r.returnedAt&&statusText(r,now)!=='历史已批')
+  const overdue=active.filter(r=>late(r,now))
+  const roster=data.students.filter(s=>s.status==='在读')
+  const selected=(t:Tab)=>t==='待销假'?active:t==='已销假'?data.leaves.filter(r=>r.returnedAt):t==='全部'?data.leaves:data.leaves.filter(r=>r.status===t)
+  const rows=selected(tab).filter(r=>{const s=studentById(r.studentId);return !q.trim()||(s?.name+' '+s?.studentNo).includes(q.trim())})
+    .sort((a,b)=>tab==='待销假'?Number(late(b,now))-Number(late(a,now))||(a.expectedAt??a.end).localeCompare(b.expectedAt??b.end):(b.createdAt||b.start).localeCompare(a.createdAt||a.start))
+  function change(t:Tab){choose(t);search('')}
+  function start(r:LeaveRequest){warn('');edit({...r,expectedAt:r.expectedAt||expected(r)})}
+  function conflict(r:LeaveRequest){
+    return data.dutyGroups.flatMap(g=>g.start?weekDates(g.start):[]).filter(d=>d>=r.start&&d<=r.end&&(!r.returnedAt||d<r.returnedAt.slice(0,10))&&dutyForDate(data.dutyGroups,d)?.some(m=>m.studentId===r.studentId)).sort()
   }
-  const decide = (id: string, status: '已批准' | '已驳回') => {
-    const leave=data.leaves.find(l=>l.id===id)
-    if(leave && status==='已批准'&&dutyConflict(leave).length){
-      toast('假期与卫生值日重叠，可在「已批准」中安排替班。')
-      setTab('已批准')
-    }
-    setData((prev) => ({ ...prev, leaves: prev.leaves.map((l) => (l.id === id ? { ...l, status } : l)) }))
+  function save(row:LeaveRequest,approve=false){
+    const old=data.leaves.find(r=>r.id===row.id)
+    const report=(s:string)=>{if(form)warn(s);else toast.error(s)}
+    if(!ready)return report('请先等待保存完成或切换到可编辑的学期。')
+    if(row.id&&(!old||old.status!==row.status||old.returnedAt))return report('假条状态已更新，请关闭后重新核对。')
+    if(!roster.some(s=>s.id===row.studentId))return report('请选择在读学生。')
+    if(!row.start||!row.end||from(row)>=until(row))return report('请检查日期和起止时段。')
+    if(!row.expectedAt||row.expectedAt<from(row))return report('预计返校时间不能早于请假开始时间。')
+    if(data.leaves.some(b=>overlap(row,b)))return report('该学生已有重叠的请假记录，请先核对。')
+    const saved:LeaveRequest={...row,id:row.id||uid(),reason:row.reason.trim(),status:approve?'已批准':row.status,...(approve?{decidedAt:stamp()}:{})}
+    setData(d=>({...d,leaves:row.id?d.leaves.map(r=>r.id===row.id?saved:r):[saved,...d.leaves]}))
+    edit(null);change(saved.status)
+    if(saved.status==='已批准'&&conflict(saved).length)toast('与卫生值日重叠，请核对并安排替班。')
+    else toast.success(approve?'已批准，请按预计时间核对返校。':row.id?'假条已更新':'已登记，等待老师审批。')
   }
-
-  const submit = () => {
-    if (!form.studentId || !form.reason.trim()) return alert('请选择学生并填写请假事由')
-    if (!form.start || !form.end || form.end<form.start) return alert('请核对请假起止日期')
-    if (data.leaves.some(l=>l.studentId===form.studentId&&l.status!=='已驳回'&&l.start<=form.end&&l.end>=form.start)) return alert('该生已有重叠的请假记录，请先核对')
-    setData((prev) => ({
-      ...prev,
-      leaves: [{ id: uid(), ...form, status: '待审批' as const, createdAt: today() }, ...prev.leaves],
-    }))
-    setOpen(false)
-    setForm({ studentId: '', type: '事假', start: today(), end: today(), reason: '' })
+  function finish(){
+    if(!back||!ready)return
+    const current=data.leaves.find(r=>r.id===back.id)
+    if(!current||JSON.stringify(current)!==JSON.stringify(back)){warn('原假条已更新，请关闭窗口重新核对。');return}
+    if(!when||when<from(back)||when>stamp()){warn('实际返校时间需在请假开始之后，且不能晚于现在。');return}
+    setData(d=>({...d,leaves:d.leaves.map(r=>r.id===back.id&&r.status==='已批准'&&!r.returnedAt?{...r,returnedAt:when}:r)}))
+    returning(null);change('已销假');toast.success('已销假，原始假条保留。实际出勤请在点名页核对。')
   }
-
-  const days = (l: LeaveRequest) => {
-    const d = (new Date(l.end).getTime() - new Date(l.start).getTime()) / 86400000 + 1
-    return Math.max(1, Math.round(d))
+  function receive(){
+    const record=decodeHandoff(text)
+    const match=roster.filter(s=>shareCode(s.id)===record?.code)
+    if(!record||match.length!==1){warn('交接文字不完整或代号无法唯一识别，请让老师核实后手动代录。');return}
+    const row={...blank(),studentId:match[0].id,start:record.start,startSlot:record.startSlot,end:record.end,endSlot:record.endSlot,expectedAt:expected(record),source:'离线交接' as const}
+    open(false);start(row)
   }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">请假审批</h1>
-          <p className="text-sm text-slate-500 mt-1">待审批 {data.leaves.filter((l) => l.status === '待审批').length} 条</p>
-        </div>
-        <Button onClick={() => setOpen(true)}><Plus className="h-4 w-4 mr-1" />代录请假</Button>
-      </div>
-
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          {['待审批', '已批准', '已驳回', '月度台账'].map((s) => <TabsTrigger key={s} value={s}>{s}</TabsTrigger>)}
-        </TabsList>
-      </Tabs>
-
-      {tab === '月度台账' ? <LeaveLedger /> : (
-      <div className="space-y-3">
-        {list.length === 0 && <Card><CardContent className="p-8 text-center text-slate-400 text-sm">暂无「{tab}」的请假申请</CardContent></Card>}
-        {list.map((l) => {
-          const st = studentById(l.studentId)
-          const daysOnDuty=l.status==='已驳回'?[]:dutyConflict(l)
-          return (
-            <Card key={l.id}>
-              <CardContent className="p-4 flex flex-col sm:flex-row items-start gap-4">
-                <div className="flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{st?.name ?? '未知学生'}</span>
-                    <span className="text-xs text-slate-400 font-mono">{st?.studentNo}</span>
-                    <Badge variant="outline">{l.type}</Badge>
-                    <Badge variant={l.status === '待审批' ? 'default' : l.status === '已批准' ? 'secondary' : 'destructive'}>{l.status}</Badge>
-                  </div>
-                  <p className="text-sm text-slate-600 mt-2">{l.reason}</p>
-                  <p className="text-xs text-slate-400 mt-1.5">
-                    {l.start} 至 {l.end}（共 {days(l)} 天） · 提交于 {l.createdAt}
-                  </p>
-                  {daysOnDuty.length>0&&<Link to={'/seats?tab=duty&date='+daysOnDuty[0]} className="mt-2 inline-block text-sm font-semibold text-amber-800">
-                    {daysOnDuty[0].slice(5)} 起有 {daysOnDuty.length} 天值日与假期重叠 · {l.status==='已批准'?'安排替班':'查看值日'} →
-                  </Link>}
-                </div>
-                {l.status === '待审批' && (
-                  <div className="flex gap-2 shrink-0">
-                    <Button size="sm" onClick={() => decide(l.id, '已批准')}><Check className="h-4 w-4 mr-1" />批准</Button>
-                    <Button size="sm" variant="outline" className="text-rose-600" onClick={() => decide(l.id, '已驳回')}><X className="h-4 w-4 mr-1" />驳回</Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
-      )}
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>代录请假申请</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="text-xs text-slate-500">学生</Label>
-              <Select value={form.studentId} onValueChange={(v) => setForm({ ...form, studentId: v })}>
-                <SelectTrigger><SelectValue placeholder="选择学生" /></SelectTrigger>
-                <SelectContent>
-                  {data.students.filter((s) => s.status === '在读').map((s) => (
-                    <SelectItem key={s.id} value={s.id}>{s.name}（{s.studentNo}）</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid sm:grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs text-slate-500">类型</Label>
-                <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v as LeaveRequest['type'] })}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {['事假', '病假', '公假'].map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-slate-500">开始日期</Label>
-                <Input type="date" value={form.start} onChange={(e) => setForm({ ...form, start: e.target.value })} />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-slate-500">结束日期</Label>
-                <Input type="date" value={form.end} onChange={(e) => setForm({ ...form, end: e.target.value })} />
-              </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs text-slate-500">请假事由</Label>
-              <Textarea value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} placeholder="请填写具体事由" />
+  return <div className="cm-stack">
+    <div className="cm-head"><div><h1 className="text-2xl font-bold">请假与销假</h1><p className="cm-info">先审批，再确认返校。逾期仅提醒，不会自动记旷课。</p></div>
+      <div className="cm-row"><Link className="cm-link" to="/settings?tab=share"><Smartphone size={16}/>手机分享</Link>
+      <Button variant="outline" onClick={()=>{open(true);warn('');enter('');find('')}}><ClipboardPaste/>离线交接</Button>
+      <Button disabled={!ready} onClick={()=>start(blank())}><Plus/>代录请假</Button></div>
+    </div>
+    <div className="cm-kpis">{([['待审批',waiting.length],['待销假',active.length],['逾期待核实',overdue.length],['已销假',selected('已销假').length]] as const).map(([t,n])=>
+      <button key={t} onClick={()=>change(t==='逾期待核实'?'待销假':t)} className={t==='逾期待核实'&&n?'warn':''}><span>{t}</span><b>{n}</b></button>)}</div>
+    <section className="cm-pane">
+      <div className="cm-head"><div className="cm-preset">{tabs.map(t=><button key={t} aria-pressed={t===tab} onClick={()=>change(t)}>{t}</button>)}</div>
+        {tab!=='月度台账'&&<div className="cm-search"><input aria-label="搜索假条" type="search" placeholder="姓名或学号" value={q} onChange={e=>search(e.target.value)}/></div>}</div>
+      {tab==='月度台账'?<Ledger/>:!rows.length?<div className="cm-quiet"><CalendarCheck size={30}/><b>{q?'没有匹配的学生':tab==='待审批'?'没有待审批的假条':'暂无相关记录'}</b>
+        <p>{tab==='待审批'?'班干部提交后会在这里出现。请先核对学生和时段，再决定是否批准。':'可切换至「全部」查看其他时段。'}</p></div>:
+      rows.map(r=>{
+        const person=studentById(r.studentId),dates=conflict(r),label=statusText(r,now)
+        return <div className="cm-leave-row" key={r.id}>
+          <div className="cm-head"><div className="cm-row"><strong>{person?.name||'原班学生'}</strong><small>{person?.studentNo}</small>
+            <span className={'cm-status '+(late(r,now)?'late':r.status==='已批准'?'ok':'')}>{label}</span><span>{r.source==='班干部'&&r.status==='待审批'?'类型待核实':r.type}</span>
+            {r.source&&r.source!=='教师'&&<span className="cm-status">{r.source}代录</span>}</div>
+            <div className="cm-row">
+              {r.status==='待审批'&&<>
+                <Button disabled={!ready} variant="outline" size="sm" onClick={()=>{if(confirm('确认驳回这张假条？')){setData(d=>({...d,leaves:d.leaves.map(b=>b.id===r.id?{...b,status:'已驳回',decidedAt:stamp()}:b)}));toast('已驳回')}}}>驳回</Button>
+                {r.source!=='班干部'&&<Button variant="outline" disabled={!ready} size="sm" onClick={()=>start(r)}><SquarePen/>修改</Button>}
+                <Button disabled={!ready} size="sm" onClick={()=>r.source==='班干部'||!r.expectedAt?start(r):save(r,true)}>{r.source==='班干部'?'核对并审批':'批准'}</Button>
+              </>}
+              {r.status==='已批准'&&!r.returnedAt&&<><Button disabled={!ready} size="sm" variant="outline" onClick={()=>start(r)}>修改 / 续假</Button>
+              <Button disabled={!ready||from(r)>now} size="sm" onClick={()=>{returning(r);pick(stamp());warn('')}}><Check/>确认返校</Button></>}
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>取消</Button>
-            <Button onClick={submit}>提交</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
+          <div className="cm-row"><span>{spanText(r)}</span>{r.expectedAt&&<span className={late(r,now)?'cm-error':''}>预计返校 {r.expectedAt.replace('T',' ')}</span>}
+          {r.returnedAt&&<b className="cm-success">实际返校 {r.returnedAt.replace('T',' ')}</b>}</div>
+          <p>{r.reason||'事由请与学生或家长单独核实'} · {r.createdAt?r.createdAt+' 登记':'历史记录'}</p>
+          {!!dates.length&&r.status!=='已驳回'&&<Link className="cm-link" to={'/seats?tab=duty&date='+dates[0]}>{dates[0]} 起有 {dates.length} 天值日重叠 · {r.status==='已批准'?'安排替班':'查看值日'} <ArrowUpRight size={15}/></Link>}
+        </div>})}
+    </section>
+    <Dialog open={!!form} onOpenChange={v=>{if(!v)edit(null)}}><DialogContent className="cm-dialog">
+      <DialogHeader><DialogTitle>{form?.id?form.status==='已批准'?'修改或续假':'核对请假申请':'代录请假'}</DialogTitle><DialogDescription>事由仅老师可见，班干部只能查看请假时段与进度。</DialogDescription></DialogHeader>
+      {form&&<div className="cm-fields cm-stack">
+        {form.source!=='教师'&&<p className="cm-info">请先核对身份与时段，选择正确类型，确认已按学校流程核实。</p>}
+        <div className="cm-cols"><label>学生<select aria-label="请假学生" disabled={!!form.id} value={form.studentId} onChange={e=>edit({...form,studentId:e.target.value})}><option value="">请选择</option>
+          {roster.map(s=><option value={s.id} key={s.id}>{s.name} · {s.studentNo}</option>)}</select></label>
+        <label>请假类型<select value={form.type} onChange={e=>edit({...form,type:e.target.value as LeaveRequest['type']})}>{['事假','病假','公假'].map(t=><option key={t}>{t}</option>)}</select></label></div>
+        <LeaveTimes value={form} onChange={v=>edit({...form,...v,expectedAt:expected(v)})}/>
+        <label>预计返校时间<input type="datetime-local" value={form.expectedAt||''} min={from(form)} onChange={e=>edit({...form,expectedAt:e.target.value})}/></label>
+        <label>请假事由（选填）<textarea maxLength={400} value={form.reason} onChange={e=>edit({...form,reason:e.target.value})} placeholder="只记必要信息，不填写详细病情或证件号码"/></label>
+        {issue&&<p className="cm-error" role="alert">{issue}</p>}
+        <DialogFooter><Button variant="outline" onClick={()=>edit(null)}>取消</Button>
+          <Button disabled={!ready} variant="outline" onClick={()=>save(form)}>{form.id?'保存修改':'提交'}</Button>
+          {form.status==='待审批'&&<Button disabled={!ready} onClick={()=>save(form,true)}>核实并批准</Button>}</DialogFooter>
+      </div>}
+    </DialogContent></Dialog>
+    <Dialog open={!!back} onOpenChange={v=>{if(!v)returning(null)}}><DialogContent className="cm-dialog"><DialogHeader><DialogTitle>确认返校并销假</DialogTitle>
+      <DialogDescription>{back&&studentById(back.studentId)?.name} · {back&&spanText(back)}。只在已核实本人返校后操作。</DialogDescription></DialogHeader>
+      <div className="cm-fields"><label>实际返校时间<input type="datetime-local" min={back?from(back):undefined} max={now} value={when} onChange={e=>pick(e.target.value)}/></label></div>
+      {issue&&<p role="alert" className="cm-error">{issue}</p>}
+      <DialogFooter><Button variant="outline" onClick={()=>returning(null)}>取消</Button><Button onClick={finish}>确认销假</Button></DialogFooter>
+    </DialogContent></Dialog>
+    <Dialog open={slip} onOpenChange={open}><DialogContent className="cm-dialog">
+      <DialogHeader><DialogTitle>离线交接</DialogTitle><DialogDescription>不在同一网络时，单独发送空白工具和学生代号。班干部把生成的文字私发给你，你在这里核对后录入。不会自动联网。</DialogDescription></DialogHeader>
+      <a className="cm-link" href="/leave-slip.html" download="班干部请假交接单.html"><Download size={16}/>下载离线填写工具</a>
+      <div className="cm-fields cm-stack"><label>查学生代号<input type="search" placeholder="输入姓名或学号" value={filter} onChange={e=>find(e.target.value)}/></label>
+        {filter.trim()&&<div className="cm-soft">{roster.filter(s=>(s.name+s.studentNo).includes(filter.trim())).slice(0,5).map(s=><div key={s.id} className="cm-head"><span>{s.name} · {s.studentNo}</span><b>{shareCode(s.id)}</b></div>)}</div>}
+        <label>粘贴交接文字<textarea value={text} onChange={e=>enter(e.target.value)} placeholder={'请假单 S123456 '+today()+' 早读 '+today()+' 上午'}/></label>
+        <small>手机若不能打开 HTML，也可按上面的格式发纯文字。代号仅供查找，不代表身份验证。</small></div>
+      {issue&&<p role="alert" className="cm-error">{issue}</p>}
+      <DialogFooter><Button variant="outline" onClick={()=>open(false)}>取消</Button><Button onClick={receive}>预览核对</Button></DialogFooter>
+    </DialogContent></Dialog>
+  </div>
 }
-
-// ============ 月度请假台账 ============
-function LeaveLedger() {
-  const { data } = useStore()
-  const now = new Date()
-  const [month, setMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`)
-
-  const [yearNo, monthNo] = month.split('-').map(Number)
-  const start = month+'-01'
-  const end = month+'-'+new Date(yearNo,monthNo,0).getDate()
-  const rows = data.students
-    .map((s) => {
-      const mine = data.leaves.filter((l) => l.studentId === s.id && l.status === '已批准' && month && l.start<=end && l.end>=start)
-      const dayCount = mine.reduce((sum, l) => sum + (Date.parse(l.end<end?l.end:end)-Date.parse(l.start>start?l.start:start))/86400000+1, 0)
-      const byType = (t: string) => mine.filter((l) => l.type === t).length
-      return { student: s, times: mine.length, days: dayCount, 事假: byType('事假'), 病假: byType('病假'), 公假: byType('公假') }
-    })
-    .filter((r) => r.times > 0)
-    .sort((a, b) => b.days - a.days)
-
-  return (
-    <Card>
-      <CardContent className="p-4 space-y-4">
-        <div className="flex items-center gap-3">
-          <Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-40" />
-          <span className="text-sm text-slate-500">{month} 已批准请假台账（跨月按当月天数累计）</span>
-        </div>
-        {rows.length === 0 ? (
-          <p className="text-center text-slate-400 text-sm py-8">本月暂无已批准的请假记录</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>姓名</TableHead><TableHead className="text-center">请假次数</TableHead>
-                <TableHead className="text-center">事假</TableHead><TableHead className="text-center">病假</TableHead>
-                <TableHead className="text-center">公假</TableHead><TableHead className="text-center">累计天数</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((r) => (
-                <TableRow key={r.student.id} className={r.days >= 3 ? 'bg-amber-50' : ''}>
-                  <TableCell className="font-medium">{r.student.name}{r.days >= 3 && <span className="text-amber-600 text-xs ml-1">⚠偏多</span>}</TableCell>
-                  <TableCell className="text-center">{r.times}</TableCell>
-                  <TableCell className="text-center">{r.事假}</TableCell>
-                  <TableCell className="text-center">{r.病假}</TableCell>
-                  <TableCell className="text-center">{r.公假}</TableCell>
-                  <TableCell className="text-center font-medium">{r.days} 天</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </CardContent>
-    </Card>
-  )
+function Ledger(){
+  const {data}=useStore()
+  const [month,choose]=useState(today().slice(0,7))
+  const start=month+'-01',end=month+'-31'
+  const rows=data.students.map(s=>{
+    const mine=data.leaves.filter(l=>l.studentId===s.id&&l.status==='已批准'&&month&&l.start<=end&&until(l)>start+'T00:00')
+    const days=new Map<string,Set<number>>()
+    for(const r of mine){
+      const dt=new Date(start)
+      while(dt.toISOString().slice(0,7)===month){
+        const day=dt.toISOString().slice(0,10)
+        for(const [i,time] of ['00:00','08:00','12:00','18:00','21:00'].entries()){
+          if(from(r)<=day+'T'+time&&until(r)>day+'T'+time){
+            const covered=days.get(day)??new Set<number>()
+            covered.add(i);days.set(day,covered)
+          }
+        }
+        dt.setUTCDate(dt.getUTCDate()+1)
+      }
+    }
+    return {s,mine,days:days.size,periods:[...days.values()].reduce((n,d)=>n+d.size,0)}
+  }).filter(r=>r.mine.length).sort((a,b)=>b.periods-a.periods)
+  return <><div className="cm-fields"><label>台账月份<input type="month" value={month} onChange={e=>choose(e.target.value)}/></label></div>
+    <p>按已批准的假期统计，跨月截取当月，提前销假截到返校时。涉及天数为去重自然日，半天请假不会折成全天时长。</p>
+    <div className="cm-scroll"><table className="cm-table"><thead><tr>{['姓名','次数','事假','病假','公假','涉及天数','涉及时段','已销假'].map(t=><th key={t}>{t}</th>)}</tr></thead>
+      <tbody>{rows.map(({s,mine,days,periods})=><tr key={s.id}><td>{s.name}</td><td>{mine.length}</td>{['事假','病假','公假'].map(t=><td key={t}>{mine.filter(r=>r.type===t).length}</td>)}<td>{days}</td><td>{periods}</td><td>{mine.filter(r=>r.returnedAt).length}</td></tr>)}</tbody></table></div>
+    {!rows.length&&<p>本月没有已批准的假条</p>}
+    <small className="cm-row"><Clock3 size={14}/> 每天按早读、上午、下午、晚自习、归寝五个时段统计。</small></>
 }

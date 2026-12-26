@@ -57,14 +57,16 @@ async function fixture(t,config={}) {
     return {tag:r.headers.get('etag'),data:await r.json()}
   }
   const submit=(value,tag)=>post(url+'/api/data',value,tag?{'If-Match':tag}:{})
-  const setShare=enabled=>post(url+'/api/share',{enabled})
+  const setShare=enabled=>post(url+'/api/share',{enabled,scope:'duty'})
   const mobile=async()=>{
     const share=await (await setShare(true)).json()
     assert.equal(share.enabled,true)
     const link=new URL(share.urls[0])
     assert.equal(link.hostname,'127.0.0.1')
     assert.equal(link.searchParams.get('mode'),'cadre')
-    const auth={Authorization:'Bearer '+link.searchParams.get('token')}
+    const paired=await post(link.origin+'/api/pair',{pin:share.pin,invite:new URLSearchParams(link.hash.slice(1)).get('invite')})
+    assert.equal(paired.status,200)
+    const auth={Authorization:'Bearer '+(await paired.json()).token}
     const route=link.origin+'/api/data'
     const response=await fetch(route,{headers:auth})
     assert.equal(response.status,200)
@@ -78,7 +80,7 @@ const post=(route,value,headers={})=>fetch(route,{method:'POST',headers:{'Conten
 test('教师使用本机静态页面、课程表、健康检查和原始数据',async t=>{
   const {get,url,read,file,scheduleFile,schedule}=await fixture(t)
   const raw=fs.readFileSync(file,'utf8')
-  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'1.2',demo:false})
+  assert.deepEqual(await (await get('/api/health')).json(),{app:'class-master-skill',version:'2.0',demo:false})
   assert.deepEqual(await (await get('/api/timetable')).json(),schedule)
   fs.unlinkSync(scheduleFile)
   assert.deepEqual(await (await get('/api/timetable')).json(),{})
@@ -215,8 +217,8 @@ test('班干部更新限定字段，保留其它学生、教师修改和隐藏�
   const old=await read()
   const changed={...old.data,customField:'updated'}
   assert.equal((await submit(changed,old.tag)).status,200)
-  const added={id:'new',date:day,studentId:'b',status:'事假'}
-  view.attendance.push(added)
+  const added={...view.attendance[0],status:'迟到'}
+  view.attendance[0]=added
   view.homework[0].missingIds=[]
   view.homework[0].lateIds=['a']
   const response=await save(view)
@@ -230,8 +232,7 @@ test('班干部更新限定字段，保留其它学生、教师修改和隐藏�
   assert.deepEqual(data.homework[0],{...openTask,missingIds:['c'],lateIds:['a']})
   assert.deepEqual(data.homework[1],old.data.homework[1])
   assert.deepEqual(data.attendance.slice(0,2),old.data.attendance.slice(0,2))
-  assert.deepEqual(data.attendance[2],old.data.attendance[2])
-  assert.deepEqual(data.attendance.at(-1),added)
+  assert.deepEqual(data.attendance.at(-1),{...added,details:'private details'})
 })
 
 test('班干部不能修改其他日期、其他模块、名册、作业内容或未知学生',async t=>{
@@ -287,4 +288,145 @@ test('值日表和学籍字段随教师数据保存，班干部端不可见，�
     assert.equal((await submit(bad,saved.tag)).status,422)
   }
   assert.deepEqual((await read()).data,data)
+})
+
+test('不同班级、旧学期、备份和分享互相隔离，旧窗口不能写入',async t=>{
+  const {url,get,read,submit,mobile}=await fixture(t)
+  const old=await read()
+  const phone=await mobile()
+  const change=async(action,token)=>(await post(url+'/api/workspaces',action,{'If-Match':token??(await read()).tag}))
+  assert.equal((await change({action:'class',name:'第二班',term:'春季'})).status,200)
+  assert.equal((await get('/api/data',phone.auth)).status,401)
+  assert.equal((await submit(old.data,old.tag)).status,409)
+  const second=await read()
+  assert.equal(second.data.students.length,0)
+  assert.equal(second.data.classInfo.className,'第二班')
+  assert.equal((await change({action:'switch',id:'original'})).status,200)
+  assert.deepEqual((await read()).data,old.data)
+  assert.equal((await change({action:'term',term:'下学期'})).status,200)
+  const copy=await read()
+  assert.deepEqual(copy.data.students,old.data.students)
+  assert.deepEqual(copy.data.seatPlan,old.data.seatPlan)
+  assert.deepEqual(copy.data.attendance,[])
+  assert.deepEqual(copy.data.leaves,[])
+  assert.deepEqual(await (await get('/api/backups')).json(),[])
+  assert.equal((await change({action:'term',term:'下学期'})).status,409)
+  assert.equal((await change({action:'switch',id:'original'})).status,200)
+  assert.equal((await get('/api/data')).headers.get('x-read-only'),'1')
+  assert.equal((await submit(old.data,(await read()).tag)).status,409)
+  assert.equal((await change({action:'lock',archived:false})).status,200)
+  assert.equal((await submit(old.data,old.tag)).status,409)
+  assert.equal((await submit(old.data,(await read()).tag)).status,200)
+  assert.equal((await change({action:'restore',name:'还原副本',term:'春季',data:old.data})).status,200)
+  assert.deepEqual((await read()).data.leaves,old.data.leaves)
+})
+test('手机只代录，拒绝附带审批字段、重复时段和非在读学生，按时段执行签到保护',async t=>{
+  const {get,read,mobile,submit,clock}=await fixture(t)
+  const {link,auth,view,save}=await mobile()
+  assert.deepEqual(view.classInfo.leaveBoard,[{studentId:'b',start:day,end:tomorrow,startSlot:'早读',endSlot:'归寝',status:'已批准'}])
+  assert.equal((await get('/api/workspaces',auth)).status,403)
+  const apply=v=>post(link.origin+'/api/mobile-leaves',v,auth)
+  const body={studentId:'a',start:day,end:day,startSlot:'下午',endSlot:'下午'}
+  const fake=structuredClone(view);fake.attendance[0].status='病假'
+  assert.equal((await save(fake)).status,403)
+  for(const payload of [{...body,reason:'不应存入'},{...body,status:'已批准'},{...body,studentId:'c'},{...body,start:yesterday},{...body,endSlot:'早读'}]){
+    assert.ok([400,422].includes((await apply(payload)).status))
+  }
+  assert.equal((await apply(body)).status,200)
+  assert.equal((await apply(body)).status,409)
+  assert.equal((await apply({...body,studentId:'b'})).status,409)
+  const pending=await read()
+  const first=pending.data.leaves[0]
+  assert.equal(first.source,'班干部');assert.equal(first.status,'待审批')
+  const phone=async()=>await(await get('/api/data',auth)).json()
+  assert.equal((await phone()).classInfo.leaveBoard[0].status,'待审批')
+  first.status='已批准';first.reason='private';first.type='病假'
+  assert.equal((await submit(pending.data,pending.tag)).status,200)
+  assert.deepEqual((await phone()).classInfo.excusedToday,['b'])
+  clock.n+=60*60*1000
+  const next=await mobile()
+  clock.n+=75*60*1000
+  const view2=await(await get('/api/data',next.auth)).json()
+  assert.deepEqual(view2.classInfo.excusedToday,['a','b'])
+  assert.doesNotMatch(JSON.stringify(view2),/private|病假/)
+  const a=await read()
+  a.data.leaves[0].returnedAt=day+'T12:10'
+  assert.equal((await submit(a.data,a.tag)).status,200)
+  const end=await(await get('/api/data',next.auth)).json()
+  assert.deepEqual(end.classInfo.excusedToday,['b'])
+  assert.equal(end.classInfo.leaveBoard[0].status,'已销假')
+})
+test('配对码独立发送，一次邀请仅能配对一次',async t=>{
+ const {setShare}=await fixture(t)
+ const share=await(await setShare(true)).json(), link=new URL(share.urls[0])
+ const invite=new URLSearchParams(link.hash.slice(1)).get('invite')
+ const pair=pin=>post(link.origin+'/api/pair',{invite,pin})
+ assert.equal(link.searchParams.has('token'),false)
+ assert.equal((await pair('000000')).status,401)
+ assert.equal((await pair(share.pin)).status,200)
+ assert.equal((await pair(share.pin)).status,401)
+})
+
+test('连续输错五次锁定，重发邀请恢复配对，旧链接失效',async t=>{
+ const {setShare,get,mobile}=await fixture(t)
+ const share=await(await setShare(true)).json(), link=new URL(share.urls[0])
+ const invite=new URLSearchParams(link.hash.slice(1)).get('invite')
+ const pair=pin=>post(link.origin+'/api/pair',{invite,pin})
+ for(let i=0;i<5;i++)assert.equal((await pair('000000')).status,401)
+ const locked=await (await get('/api/share')).json()
+ assert.equal(locked.locked,true)
+ assert.equal(locked.paired,false)
+ assert.equal(locked.pin,undefined)
+ assert.equal((await pair(share.pin)).status,401)
+ assert.ok((await mobile()).auth)
+})
+test('备份恢复前检查草稿、关怀、请假和复查的结构，无效内容不能写入',async t=>{
+ const {read,submit,url}=await fixture(t)
+ const {data,tag}=await read()
+ const value={year:2026,term:'一',teacher:'',classroom:'测试班',rows:[['样例']]}
+ const draft={form:'generic-25',title:'一份记录',time:day+'T09:00',value}
+ const ok={...data,docDrafts:{a:draft},care:{enabled:true,days:30,pauses:{a:tomorrow}}}
+ assert.equal((await post(url+'/api/validate',ok)).status,200)
+ for(const bad of [{docDrafts:{a:{...draft,value:{...value,rows:[[3]]}}}},{docDrafts:{a:{...draft,previous:{}}}},
+  {care:{enabled:true,days:0,pauses:{}}},{leaves:[{...data.leaves[0],returnedAt:yesterday+'T10:30'}]},
+  {dormChecks:[{id:'d',score:90,dorm:'A',date:day,issue:'纸屑',dueDate:'2026-02-30'}]}]){
+  assert.equal((await post(url+'/api/validate',{...data,...bad})).status,422)
+  assert.equal((await submit({...data,...bad},tag)).status,422)
+ }
+ assert.equal((await read()).tag,tag)
+})
+
+test('默认仅请假，不能读取或提交考勤、座次和作业，切换权限需新配对',async t=>{
+ const {url,get,mobile}=await fixture(t)
+ const share=await (await post(url+'/api/share',{enabled:true})).json()
+ assert.equal(share.scope,'leave')
+ const link=new URL(share.urls[0])
+ const invite=new URLSearchParams(link.hash.slice(1)).get('invite')
+ const {token}=await (await post(link.origin+'/api/pair',{invite,pin:share.pin})).json()
+ const auth={Authorization:'Bearer '+token}
+ const r=await fetch(link.origin+'/api/data',{headers:auth}),view=await r.json()
+ assert.equal(view.classInfo.leaveOnly,true)
+ assert.equal(view.classInfo.leaveBoard.length,1)
+ assert.equal(view.seatPlan,null)
+ assert.deepEqual(view.attendance,[])
+ assert.deepEqual(view.homework,[])
+ assert.doesNotMatch(JSON.stringify(view),/private|病假|事假/)
+ assert.equal((await post(link.origin+'/api/data',view,{...auth,'If-Match':r.headers.get('etag')})).status,403)
+ const leave={studentId:'a',start:day,end:day,startSlot:'下午',endSlot:'下午'}
+ assert.equal((await post(link.origin+'/api/mobile-leaves',leave,auth)).status,200)
+ const next=await mobile()
+ assert.equal(next.view.homework.length,1)
+ assert.equal((await get('/api/data',auth)).status,401)
+})
+
+test('同一班级可从空名册开新学期，座位和值日不携带学生编号',async t=>{
+ const {url,read}=await fixture(t)
+ const {tag}=await read()
+ const r=await post(url+'/api/workspaces',{action:'term',term:'新一期',retain:{roster:false,seats:true,duty:true,timetable:false}},{'If-Match':tag})
+ assert.equal(r.status,200)
+ const next=await read()
+ assert.deepEqual(next.data.students,[])
+ assert.equal(next.data.seatPlan,null)
+ assert.deepEqual(next.data.dutyGroups,[])
+ assert.deepEqual(next.data.classInfo.timetable,{})
 })

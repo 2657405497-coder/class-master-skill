@@ -1,3 +1,5 @@
+import {followId} from '@/lib/studentRecords'
+import {Link} from 'react-router'
 import { useState } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -16,6 +18,12 @@ export default function Todo() {
   const [date, setDate] = useState(today())
   const [priority, setPriority] = useState<TodoItem['priority']>('中')
 
+  const records=new Map([...data.talks,...data.contacts].map(r=>[followId(r),r]))
+  function follow(id:string){
+   const record=records.get(id)
+   if(!record)return null
+   return <div><Link className="cm-link" to={('method' in record?'/parents':'/talks')+'?student='+encodeURIComponent(record.studentId)+'&follow='+encodeURIComponent(record.id)}>查看约定 · 记回访</Link></div>
+  }
   const pending = data.todos.filter((t) => !t.done).sort((a, b) => a.date.localeCompare(b.date))
   const done = data.todos.filter((t) => t.done).sort((a, b) => b.date.localeCompare(a.date))
 
@@ -69,6 +77,7 @@ export default function Todo() {
                 <span className={cn('text-xs ml-2', overdue(t) ? 'text-rose-600' : 'text-slate-400')}>
                   {t.date}{overdue(t) ? ' · 已逾期' : ''}
                 </span>
+                {follow(t.id)}
               </div>
               <Badge variant={t.priority === '高' ? 'destructive' : t.priority === '中' ? 'default' : 'secondary'}>{t.priority}</Badge>
               <Button size="icon" variant="ghost" className="h-7 w-7 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100" onClick={() => remove(t.id)}>
@@ -80,6 +89,11 @@ export default function Todo() {
         {pending.length === 0 && <p className="text-center text-sm text-slate-400 py-6">暂无待办事项</p>}
       </div>
 
+      {data.talks.some(t=>t.reuse?.log)&&<section className="cm-pane"><h2>谈话工作记录</h2>
+        {data.talks.filter(t=>t.reuse?.log).sort((a,b)=>b.date.localeCompare(a.date)).map(t=><div key={t.id} className="cm-head">
+        <div>{t.date} {data.students.find(s=>s.id===t.studentId)?.name} · {t.summary||'已完成个别谈话'}</div>
+        <Link className="cm-link" to={'/talks?student='+encodeURIComponent(t.studentId)}>查看谈话</Link></div>)}
+      </section>}
       {done.length > 0 && (
         <div className="space-y-2">
           <h2 className="text-sm font-medium text-slate-500">已完成</h2>

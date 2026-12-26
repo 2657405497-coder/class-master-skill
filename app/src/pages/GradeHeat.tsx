@@ -38,7 +38,27 @@ export default function GradeHeat({model,edit}:Props){
     <button aria-label="明细表" title="明细表" aria-pressed={!paint} onClick={()=>show(false)}><Table2 size={16}/></button></div>
    </div>
   </div>
-  <div className="gh-key">{paint&&heatRanges.map(h=><span key={h.text}><i style={{background:h.bg}}/>{h.text}</span>)}{edit&&<small>点分数可修改，点表头可排序</small>}</div>
+  <div className="gh-key">{paint&&heatRanges.map(h=><span key={h.text}><i style={{background:h.bg}}/>{h.text}</span>)}{edit&&<small className="cm-heat-wide">点分数可修改，点表头可排序</small>}</div>
+  <div className="cm-heat-mobile">
+    <p>点姓名展开各科成绩{edit?'，点分数修改':''}</p>
+    <div className="cm-head"><label>排序 <select aria-label="成绩排序" value={sort.by} onChange={e=>order({by:e.target.value,desc:e.target.value!=='student'})}>
+      <option value="">班级顺序</option><option value="student">学号</option><option value="total">总分</option><option value="avg">平均分</option>
+      {subjects.map(s=><option key={s} value={'s'+s}>{s}</option>)}
+    </select></label>
+    {sort.by&&<button type="button" className="cm-link" onClick={()=>order({...sort,desc:!sort.desc})}>{sort.desc?<ArrowDown size={16}/>:<ArrowUp size={16}/>}{sort.desc?'从高到低':'从低到高'}</button>}</div>
+    {visible.map(r=><details key={r.student.id}><summary>
+      <span><b>{r.name}</b> <small>{r.studentNo}</small></span>
+      <span>均分 {r.avg??'—'} 名次 {r.rank??'—'}</span>
+      {paint&&<span className="cm-bands">{r.scores.map((v,i)=><i key={subjects[i]} style={heatStyle(v)}/>)}</span>}
+     </summary>
+     <div className="cm-scorecards">{r.scores.map((v,i)=>{
+      const tile=<><small>{subjects[i]}</small><b>{v??'—'}</b></>
+      return edit?<button type="button" key={subjects[i]} aria-label={r.name+' '+subjects[i]+' '+(v??'未录入')+'，点按修改'} style={paint?heatStyle(v):{}} onClick={()=>edit(r,subjects[i],v)}>{tile}</button>:
+       <span key={subjects[i]} style={paint?heatStyle(v):{}}>{tile}</span>
+     })}</div><p>总分 {r.total??'—'} · 已录 {r.scores.filter(v=>v!==null).length} / {subjects.length} 科</p>
+    </details>)}
+    {!visible.length&&<p className="gh-none">没有符合条件的学生</p>}
+  </div>
   <div className="gh-scroll" tabIndex={0} role="region" aria-label="成绩明细表">
    <table className={paint?'gh-painted':''}><thead><tr>{col('student','学生','学号')}
     {subjects.map((s,i)=>col('s'+s,s,'均分 '+stats[i].avg))}

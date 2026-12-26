@@ -1,3 +1,4 @@
+import {TodayFollow} from '@/components/CarePanel'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Users, CalendarCheck2, NotebookPen, ClipboardList, ChevronRight, ChevronLeft, Check, Plus, CalendarDays, ArrowUpRight, BookOpenCheck, PhoneCall, BadgeCheck, PencilLine, Trash2, Armchair, CalendarClock, FileText, Megaphone, Circle, FileCheck2, ShieldAlert, ArrowRight, type LucideIcon } from 'lucide-react'
@@ -76,7 +77,7 @@ export default function Home(){
   const items:Reminder[]=[
     ...pending.map(todo=>({key:todo.id,title:todo.title,note:todo.priority==='高'?'高优先级':'工作待办',icon:Circle,to:'/todo',date:todo.date,color:todo.priority==='高'?'orange':'jade',todo})),
     ...data.safetyChecks.filter(s=>!s.rectified&&s.result==='需整改').map(s=>({key:s.id,title:s.area+' · '+s.issue,note:'安全整改',icon:ShieldAlert,to:'/safety',date:s.deadline||date,color:'orange'})),
-    ...leaves.map(r=>({key:r.id,title:(data.students.find(s=>s.id===r.studentId)?.name||'学生')+'的请假申请',note:'待审批',icon:FileCheck2,to:'/leave',date:r.createdAt,color:'gold'})),
+    ...leaves.map(r=>({key:r.id,title:(data.students.find(s=>s.id===r.studentId)?.name||'学生')+'的请假申请',note:'待审批',icon:FileCheck2,to:'/leave',date:r.createdAt||r.start,color:'gold'})),
     ...data.keyDates.filter(k=>k.date>=date).map(k=>({key:k.id,title:k.title,note:k.category+'提醒',icon:CalendarClock,to:'/keydates',date:k.date,color:'lilac'})),
     ...hw.map(h=>({key:h.id,title:h.title,note:h.missingIds.length?h.missingIds.length+' 人未交':'作业收发',icon:BookOpenCheck,to:'/homework',date:h.deadline||date,color:'sky'})),
   ]
@@ -86,7 +87,7 @@ export default function Home(){
   const display=(all?items:items.filter(i=>i.date<=date)).slice(0,6)
   const stats:[string,number,string,LucideIcon,string,string][]=[
     ['在读学生',active.size,'人',Users,'jade','/students'],['今日已点名',marked,'/ '+active.size,CalendarCheck2,'orange','/attendance'],
-    ['请假待批',leaves.length,'条',ClipboardList,'gold','/leave'],['进行中作业',hw.length,'项',NotebookPen,'sky','/homework']
+    ['未完成待办',pending.length,'项',ClipboardList,'gold','/todo'],['进行中作业',hw.length,'项',NotebookPen,'sky','/homework']
   ]
   const greet=hour<6?'夜深了':hour<11?'早上好':hour<14?'中午好':hour<18?'下午好':'晚上好'
   function add(){
@@ -107,6 +108,7 @@ export default function Home(){
       <div className="hero-actions">{data.students.length?<Link to="/classroom?tab=attendance"><CalendarCheck2 size={17}/>开始点名</Link>:<Link to="/students?import=registry"><Users size={17}/>导入学籍</Link>}<button onClick={()=>{pick(date);show(true)}}><Plus size={17}/>新建待办</button></div>
     </section>
     {!data.students.length&&<WelcomeClass/>}
+    <TodayFollow/>
     <section className="snapshot">{stats.map(([label,value,unit,Icon,color,to])=><Link key={label} to={to}><span className={'tint '+color}><Icon/></span><div><p>{label}</p><b>{value}</b><small>{unit}</small></div><ChevronRight size={16}/></Link>)}</section>
     <div className="home-lower">
       <div className="stack">

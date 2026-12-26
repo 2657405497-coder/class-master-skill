@@ -1,3 +1,6 @@
+import CarePanel from './CarePanel'
+import {writeForm} from '@/lib/reuse'
+import {draftCode} from '@/lib/drafts'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BookOpen, CalendarCheck, Check, Eye, EyeOff, Home, MessageCircle, MessagesSquare, Pencil, Phone, Plus, Search, Trash2, User } from 'lucide-react'
@@ -46,18 +49,26 @@ function EditRecord({ initial, close }: { initial: RecordItem; close: () => void
   const [error, warn] = useState('')
   const student = studentById(item.studentId)
   const talk = isTalk(item)
+  const reuse=talk?(item.reuse??{log:false,report:false,comment:false,form:false}):null
+  const linked=Object.values(data.docDrafts||{}).find(d=>d.form===draftCode(talk?25:26)&&d.sourceId===item.id)
+  const [replaceDraft,overwrite]=useState(false)
+  const shouldWrite=talk?reuse?.form:item.writeForm
   function submit() {
     if (!student || !item.date) return warn('请先选择学生和日期。')
     if (isTalk(item) ? !item.topic.trim() : !item.content.trim()) return warn(talk ? '请填写谈话主题。' : '请填写沟通内容。')
     if (due && due < item.date) return warn('跟进日期不能早于本次记录。')
     if (current && !due && !confirm('清空跟进日期将同时移除对应的工作日志待办，是否继续？')) return
+    if (isTalk(item)&&(item.reuse?.report||item.reuse?.comment)&&!item.summary?.trim())return warn('请填写允许引用的摘要，不会使用原始谈话内容。')
+    if (item.studentId!==initial.studentId&&linked?.edited&&!replaceDraft)return warn('文书草稿已单独编辑。请先核对原记录，不能直接更换学生。')
+    if(initial.id&&item.studentId!==initial.studentId&&(linked||initial.outcome))return warn('该记录已关联学生材料，请新建记录，避免把原资料移给其他学生。')
     const saved = { ...item, id: item.id || uid(), content: item.content.trim(), followUp: item.followUp.trim() }
     setData(prev => {
+      const docDrafts=shouldWrite?writeForm(prev,saved,uid(),replaceDraft):prev.docDrafts
       const todos = updateFollowUp(prev.todos, saved, due, student.name)
       if (isTalk(saved)) {
-        return { ...prev, todos, talks: item.id ? prev.talks.map(t => t.id === item.id ? saved : t) : [saved, ...prev.talks] }
+        return { ...prev, todos, docDrafts, talks: item.id ? prev.talks.map(t => t.id === item.id ? saved : t) : [saved, ...prev.talks] }
       }
-      return { ...prev, todos, contacts: item.id ? prev.contacts.map(t => t.id === item.id ? saved : t) : [saved, ...prev.contacts] }
+      return { ...prev, todos, docDrafts, contacts: item.id ? prev.contacts.map(t => t.id === item.id ? saved : t) : [saved, ...prev.contacts] }
     })
     close()
   }
@@ -85,7 +96,21 @@ function EditRecord({ initial, close }: { initial: RecordItem; close: () => void
           </label>
           <label className="col-span-2">跟进计划<Textarea rows={2} value={item.followUp} placeholder="记录下一步要做什么"
             onChange={e => change({ ...item, followUp: e.target.value })} /></label>
+          {item.id&&<label className="col-span-2">回访结果（仅教师可见）<Textarea value={item.outcome||''} placeholder="与上次约定对照，记下本次结果。调整下方日期可改期。" maxLength={800} onChange={e=>change({...item,outcome:e.target.value})}/></label>}
           <label className="col-span-2">跟进日期（可选）<Input type="date" value={due} min={item.date} onChange={e => setDue(e.target.value)} /></label>
+        </div>
+        <div className="cm-soft cm-reuse">
+          <b>一次记录，多处使用</b>
+          <p>保存后进入学生档案。跟进日期会同步到工作待办。其他用途由你选择。</p>
+          <label className="cm-check"><input type="checkbox" checked={!!shouldWrite} onChange={e=>change(isTalk(item)?{...item,reuse:{...reuse!,form:e.target.checked}}:{...item,writeForm:e.target.checked})}/>生成本机{talk?'谈话':'家校联系'}文书草稿</label>
+          {linked?.edited&&shouldWrite&&<label className="cm-check"><input type="checkbox" checked={replaceDraft} onChange={e=>overwrite(e.target.checked)}/>已有手动修改，勾选才更新原草稿并保留上一版</label>}
+          {linked&&!shouldWrite&&<p>已有草稿将保留，不再同步。可在文书库单独删除。</p>}
+          {isTalk(item)&&reuse&&<>
+            <div className="cm-row">{([['log','工作日志'],['report','班级报告'],['comment','个人评语素材']] as const).map(([k,title])=>
+              <label key={k} className="cm-check"><input type="checkbox" checked={reuse[k]} onChange={e=>change({...item,reuse:{...reuse,[k]:e.target.checked}})}/>{title}</label>)}</div>
+            {(reuse.report||reuse.comment||reuse.log)&&<label>可引用摘要 · 班报和评语不自动引用谈话原文
+              <Textarea value={item.summary||''} onChange={e=>change({...item,summary:e.target.value})} placeholder="只填写适合使用的内容，不写姓名、病情或家庭隐私" maxLength={260} rows={2}/></label>}
+          </>}
         </div>
         {error && <p role="alert" className="text-rose-700">{error}</p>}
         <DialogFooter><Button type="button" variant="outline" onClick={close}>取消</Button>
@@ -121,19 +146,22 @@ export default function ContactJournal({ talk = false }: { talk?: boolean }) {
   })
   const restricted = Boolean(sid || kw || month || pending || filter)
   const student = studentById(sid)
-  const active = editing ?? (params.get('new') === '1' ? newRecord(talk, sid) : null)
+  const requested = journal.find(r=>r.id===params.get('follow')&&r.studentId===sid)
+  const active = editing ?? requested ?? (params.get('new') === '1' ? newRecord(talk, sid) : null)
   function close() {
     setEditing(null)
-    if (params.get('new') === '1') setParams(sid ? { student: sid } : {}, { replace: true })
+    if (params.get('new') === '1'||requested) setParams(sid ? { student: sid } : {}, { replace: true })
   }
   function reset() {
     search(''); setFilter(''); setMonth(''); setPending(false); setParams({}, { replace: true })
   }
   function remove(record: RecordItem) {
     const task = followId(record)
-    if (!confirm('删除这条' + (talk ? '谈话' : '沟通') + '记录' + (tasks.has(task) ? '和关联的工作日志待办' : '') + '？')) return
+    const associated=Object.values(data.docDrafts||{}).some(d=>d.sourceId===record.id)
+    if (!confirm('删除这条' + (talk ? '谈话' : '沟通') + '记录' + (associated?'和关联的文书草稿':'') + (tasks.has(task) ? '和关联的工作日志待办' : '') + '？')) return
     setData(prev => ({
       ...prev, todos: prev.todos.filter(t => t.id !== task),
+      docDrafts:Object.fromEntries(Object.entries(prev.docDrafts||{}).filter(([,d])=>d.sourceId!==record.id)),
       ...(talk ? { talks: prev.talks.filter(t => t.id !== record.id) } : { contacts: prev.contacts.filter(t => t.id !== record.id) }),
     }))
   }
@@ -147,6 +175,7 @@ export default function ContactJournal({ talk = false }: { talk?: boolean }) {
           <Button disabled={!data.students.length} onClick={() => setEditing(newRecord(talk, sid))}><Plus />{talk ? '新增谈话' : '新增沟通'}</Button>
         </div>
       </header>
+      {talk&&<CarePanel/>}
       {talk && <details className="people-card journal-guides">
         <summary><BookOpen size={16} />谈话提纲库 <small>{TALK_GUIDES.length} 个场景</small></summary>
         <div>{TALK_GUIDES.map(g => <Button key={g.id} variant="outline" size="sm" onClick={() => setGuide(g)}>{g.scenario}</Button>)}</div>
@@ -175,6 +204,7 @@ export default function ContactJournal({ talk = false }: { talk?: boolean }) {
           const s = studentById(r.studentId)
           const Icon = isTalk(r) ? MessagesSquare : methods[r.method] || Phone
           const task = tasks.get(followId(r))
+          const draft=Object.entries(data.docDrafts||{}).find(([,d])=>d.form===draftCode(talk?25:26)&&d.sourceId===r.id)
           return <article key={r.id} className="journal-item">
             <span className="journal-icon"><Icon size={18} /></span>
             <div className="min-w-0 flex-1">
@@ -190,8 +220,16 @@ export default function ContactJournal({ talk = false }: { talk?: boolean }) {
               {!hidden && <>
                 {isTalk(r) ? <h3>{r.topic}</h3> : s && <ParentInfo student={s} />}
                 {r.content && <p className="whitespace-pre-wrap leading-6">{r.content}</p>}
+                {r.outcome&&<p className="mt-2 whitespace-pre-wrap">回访结果 · {r.outcome}</p>}
                 {r.followUp && <p className="mt-2 whitespace-pre-wrap text-[#197664]">跟进 · {r.followUp}</p>}
               </>}
+              {!hidden&&<div className="cm-row">
+                {draft&&<Link className="cm-link" to={'/docs?form='+(talk?25:26)+'&draft='+draft[0]}>查看文书草稿</Link>}
+                {isTalk(r)&&r.reuse?.log&&<Link className="cm-link" to="/todo">工作日志</Link>}
+                {isTalk(r)&&r.reuse?.report&&<Link className="cm-link" to="/reports">班级报告</Link>}
+                {isTalk(r)&&r.reuse?.comment&&<Link className="cm-link" to="/comments">评语素材</Link>}
+                {isTalk(r)&&<Link className="cm-link" to={'/parents?new=1&student='+encodeURIComponent(r.studentId)}>记录家校回访</Link>}
+              </div>}
               {task && <button className="journal-task" data-overdue={!task.done && task.date < today()} aria-pressed={task.done}
                 onClick={() => setData(prev => ({ ...prev, todos: prev.todos.map(t => t.id === task.id ? { ...t, done: !t.done } : t) }))}>
                 {task.done ? <Check size={15} /> : <CalendarCheck size={15} />}

@@ -45,7 +45,7 @@ async function main(){
     demo:{type:'boolean'},check:{type:'boolean'},'no-open':{type:'boolean'},
     page:{type:'string'},help:{type:'boolean',short:'h'}
   }})
-  const shortcuts={registry:'students?import=registry',duty:'seats?tab=duty'}
+  const shortcuts={terms:'settings?tab=periods',phone:'settings?tab=share',care:'talks?care=1',returns:'leave?tab=returns',registry:'students?import=registry',duty:'seats?tab=duty'}
   const pages=[...Object.keys(shortcuts),'home','classroom','students','grades','analytics','settings','docs','attendance','reports','homework','comments','seats','notices','todo','talks','parents','leave','dorm','conduct','keydates','review','dashboard','pathways','safety']
   if(v.help) return console.log('node workbench.mjs [--demo] [--page 页面] [--no-open] [--check]\n'+pages.join(', '))
   if(Number(process.versions.node.split('.')[0])<22)throw Error('请安装 Node.js 22 或更高版本。')
@@ -62,15 +62,15 @@ async function main(){
     catch(e) {
       if(e.code!=='EADDRINUSE'||check)throw e
       const status=await fetch('http://127.0.0.1:'+port+'/api/health',{redirect:'error',signal:AbortSignal.timeout(2500)}).then(r=>r.json()).catch(()=>null)
-      if(status?.app==='class-master-skill'&&status?.version!=='1.2')
+      if(status?.app==='class-master-skill'&&status?.version!=='2.0')
         throw Error('旧版工作台仍在运行。请先保存资料、导出文书草稿，关闭旧版启动窗口后再打开新版。')
-      if(status?.app!=='class-master-skill'||status?.version!=='1.2'||status?.demo!==demo)
+      if(status?.app!=='class-master-skill'||status?.version!=='2.0'||status?.demo!==demo)
         throw Error('端口 '+port+' 已被其他服务占用。请检查后重试。')
     }
     const base='http://127.0.0.1:'+(instance?.port??port)
     if(instance){
       ensureData(dataDir,demo)
-      for(const route of ['/api/health','/api/data',...(check?['/','/api/share','/api/backups','/api/timetable']:[])]){
+      for(const route of ['/api/health','/api/data',...(check?['/','/api/share','/api/backups','/api/timetable','/api/workspaces','/leave-slip.html']:[])]){
         const r=await fetch(base+route,{redirect:'error',signal:AbortSignal.timeout(6000)})
         if(!r.ok) throw Error('无法读取 '+route+'，请检查本机文件。已有数据不会被重置。')
         if(route==='/api/data'&&check){
