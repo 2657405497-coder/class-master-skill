@@ -39,6 +39,9 @@ export interface AttendanceRecord {
 export type LeaveSlot = '早读'|'上午'|'下午'|'晚自习'|'归寝'
 export type LeaveNotice = Pick<LeaveRequest,'studentId'|'start'|'end'|'startSlot'|'endSlot'> & {status:LeaveRequest['status']|'已销假'}
 export interface LeaveRequest {
+  departAt?:string
+  guardianCheckedAt?:string
+  handoff?:{kin:'爸爸'|'妈妈';verifiedAt:string;relayedAt?:string;paperAt?:string}
   startSlot?: LeaveSlot
   endSlot?: LeaveSlot
   expectedAt?: string

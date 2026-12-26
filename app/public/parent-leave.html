@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>给班主任的外出请假消息</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:light}body{background:#f3f5ee;color:#1c3934;font:16px/1.65 'Microsoft YaHei UI','PingFang SC',system-ui,sans-serif;margin:0}
+main{width:min(100% - 26px,560px);margin:clamp(13px,4vw,42px) auto;padding-bottom:28px}header{padding:23px 22px 21px;background:linear-gradient(126deg,#ddeee3,#fff2df);border-radius:19px 19px 0 0}
+header div{display:flex;align-items:center;gap:7px;font-weight:650;font-size:14px;color:#175546}
+h1{font-size:clamp(22px,5.8vw,29px);letter-spacing:-.035em;margin:9px 0 6px;line-height:1.4}
+p{font-size:14px;color:#51625c;margin:0}form{border:1px solid #e4e8df;border-top:0;border-radius:0 0 19px 19px;background:white;padding:20px 22px}
+button,input,textarea{font:inherit;color:inherit}input,textarea{padding:10px 12px;border-radius:10px;border:1px solid #cedbd3;background:#fcfdfa;max-width:100%;width:100%;min-width:0;outline-offset:3px}input{display:block;height:47px;line-height:1.4}label:not(.radio){display:grid;gap:6px;font-weight:600;font-size:14px;min-width:0}
+label input{font-weight:400;font-size:16px}.pair,fieldset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end;margin-bottom:16px}
+.time{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+legend{font-weight:600;font-size:14px;margin-bottom:6px}fieldset{border:0;padding:0;min-width:0;margin-inline:0}
+.radio{display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;padding:9px;border:1px solid #d6dfd9;border-radius:10px}
+.radio:has(input:checked){background:#ebf6ec;border-color:#1d7059;color:#155a47;font-weight:650}input[type=radio]{height:17px;width:17px;accent-color:#136552;margin:0}
+.help{padding:11px 14px;border-radius:11px;background:#fff4e6;color:#805027;font-size:14px;margin:12px 0 16px}
+button{border:0;background:none;cursor:pointer;padding:10px 14px;border-radius:11px;font-weight:620}
+.main{background:#14614f;color:white;display:block;padding:13px 10px;width:100%}.quiet{color:#19624d;font-size:14px;padding:6px 0}
+h2{font-size:16px;margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+textarea{font-size:15px;margin:9px 0 7px;resize:vertical;background:#f1f7f0;line-height:1.7}
+#warning{color:#a13025;margin-bottom:9px;font-weight:700}#status{margin-top:9px;color:#136353;font-weight:650}
+footer{margin:12px 8px 5px;text-align:center;color:#586961;font-size:13px}
+[hidden]{display:none!important}@media(max-width:386px){form,header{padding:17px 13px}.pair,fieldset{gap:8px}input{padding:7px 6px}label:not(.radio){font-size:13px}.time{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}@media(max-width:328px){.time{grid-template-columns:1fr}}
+</style>
+</head><body>
+<main>
+<header><div><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-6 4z"/><path d="M7 8h10M7 12h6"/></svg>监护人本人填写 · 仅生成文字</div>
+<h1>给班主任的外出请假消息</h1>
+<p>请担任监护人的爸爸或妈妈本人填写，核对后私发班主任。不要发到群里。</p>
+</header>
+<form id="form" autocomplete="off" novalidate>
+<div id="entry">
+<div class="pair"><label>班级<input id="group" autocomplete="off" maxlength="40" placeholder="完整班名" required></label><label>学生姓名<input id="student" maxlength="32" autocomplete="off" placeholder="学生本人姓名" required></label></div>
+<fieldset><legend>我是孩子的监护人</legend>
+<label class="radio"><input type="radio" name="kin" value="爸爸">爸爸</label><label class="radio"><input type="radio" name="kin" value="妈妈">妈妈</label></fieldset>
+<div class="pair time"><label>离校日期<input id="start" type="date" required></label><label>几点离校<input id="out" type="time" required></label></div>
+<div class="pair time"><label>返校日期<input id="end" type="date" required></label><label>最晚几点返校<input id="back" type="time" required></label></div>
+<p>时间由您与班主任核对。请留意上午、下午和跨天日期，不要在这里填写电话、证件号或详细病情。</p>
+<div class="help">消息发出后仍需班主任核实并转达，值班老师按校规开具纸质假条后方可离校。</div>
+<p id="warning" role="alert"></p>
+<button type="submit" class="main">生成请假消息</button>
+</div>
+<div hidden id="result">
+<div class="row"><h2>请核对姓名和时间</h2><button type="button" class="quiet" id="edit">返回修改</button></div>
+<textarea id="preview" aria-label="请假消息预览" rows="8" readonly></textarea>
+<p class="help">请用学校登记的家长微信私发班主任。本工具没有提交申请，也不能作为出校凭证。</p>
+<button type="button" id="copy" class="main">复制文字，去微信私发</button><p id="status" role="status"></p>
+</div>
+<div class="row"><button type="reset" class="quiet">清空重填</button><span style="font-size:12px;color:#65766b">不联网 · 不保存表单</span></div>
+</form><footer>如遇紧急情况，请按学校要求及时联系老师。</footer>
+</main>
+<script>
+'use strict'
+const el=id=>document.getElementById(id)
+const value=id=>el(id).value.trim()
+function dest(){el('entry').hidden=false;el('result').hidden=true;el('preview').value='';el('status').textContent='';el('warning').textContent=''}
+const form=el('form')
+el('start').addEventListener('input',()=>{if(!value('end'))el('end').value=value('start')})
+form.addEventListener('reset',dest)
+form.addEventListener('input',()=>{el('warning').textContent=''})
+el('edit').onclick=dest
+form.onsubmit=e=>{
+ e.preventDefault()
+ const issue=m=>{el('warning').textContent=m}
+ const group=value('group'),name=value('student'),parent=form.elements.kin.value
+ if(!group||!name)return issue('请填完整班级和学生姓名。')
+ if(/[\r\n，,：:；;【】]/.test(group+name)||/\d{6,}/.test(name))return issue('请核对班级和姓名，只填写这两项。')
+ if(!parent)return issue('请由担任监护人的爸爸或妈妈本人选择身份。')
+ const depart=value('start')+' '+value('out'),deadline=value('end')+' '+value('back')
+ if(![depart,deadline].every(s=>/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(s)))return issue('请补全离校和最晚返校的日期、时间。')
+ if(depart>=deadline)return issue('返校时间应晚于离校时间。跨天请修改返校日期。')
+ const two=n=>('0'+n).slice(-2),d=new Date()
+ const now=d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())+' '+two(d.getHours())+':'+two(d.getMinutes())
+ if(deadline<=now)return issue('最晚返校时间已经过去，请核对日期和时间。')
+ el('preview').value=['【外出请假】','班级：'+group,'学生：'+name,'监护人：'+parent,'离校：'+depart,'返校：'+deadline+' 前','我本人向班主任提出以上申请，将配合学校按时返校。'].join('\n')
+ el('entry').hidden=true; el('result').hidden=false
+}
+el('copy').onclick=async()=>{
+ const area=el('preview')
+ try{await navigator.clipboard.writeText(area.value);el('status').textContent='已复制，请自己切到微信发送给班主任。'}
+ catch{area.focus();area.select();area.setSelectionRange(0,area.value.length);el('status').textContent='浏览器不能直接复制，请长按上方文字，选择“全选 → 复制”。'}
+}
+window.addEventListener('pagehide',()=>form.reset())
+</script></body></html>

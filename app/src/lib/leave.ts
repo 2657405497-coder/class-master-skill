@@ -5,15 +5,15 @@ const breaks=['00:00','08:00','12:00','18:00','21:00','23:59']
 export const presets=[
   ['全天',0,4],['上午半天',0,1],['下午半天',2,2],['晚自习',3,3],['归寝',4,4]
 ] as const
-export type Span=Pick<LeaveNotice,'start'|'end'|'startSlot'|'endSlot'>
+export type Span=Pick<LeaveNotice,'start'|'end'|'startSlot'|'endSlot'> & {departAt?:string;expectedAt?:string}
 export function stamp(d=new Date()){
   const z=(i:number)=>String(i).padStart(2,'0')
   return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate())+'T'+z(d.getHours())+':'+z(d.getMinutes())
 }
-export function from(r:Span){return r.start+'T'+breaks[Math.max(0,slots.indexOf(r.startSlot||'早读'))]}
+export function from(r:Span){return r.departAt||r.start+'T'+breaks[Math.max(0,slots.indexOf(r.startSlot||'早读'))]}
 export function expected(r:Span){return r.end+'T'+breaks[slots.indexOf(r.endSlot||'归寝')+1]}
 export function until(r:Span&{returnedAt?:string}){
-  const end=r.endSlot===undefined||r.endSlot==='归寝'?r.end+'T24:00':expected(r)
+  const end=r.departAt&&r.expectedAt?r.expectedAt:r.endSlot===undefined||r.endSlot==='归寝'?r.end+'T24:00':expected(r)
   return r.returnedAt&&r.returnedAt<end?r.returnedAt:end
 }
 export function overlap(r:Span&{studentId:string;id?:string},b:LeaveRequest){
@@ -36,6 +36,7 @@ export function statusText(r:LeaveRequest,now=stamp()){
   return '待销假'
 }
 export function spanText(r:Span){
+  if(r.departAt&&r.expectedAt)return r.departAt.replace('T',' ')+' 离校 · '+r.expectedAt.replace('T',' ')+' 前返校'
   const a=r.startSlot||'早读',b=r.endSlot||'归寝'
   if(r.start!==r.end)return r.start+' '+a+' 至 '+r.end+' '+b
   const name=presets.find(([,i,j])=>slots[i]===a&&slots[j]===b)?.[0]

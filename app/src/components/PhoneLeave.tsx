@@ -20,7 +20,7 @@ export default function PhoneLeave(){
       const res=await fetch('/api/mobile-leaves',{method:'POST',headers:{...accessHeaders(),'Content-Type':'application/json'},body:JSON.stringify({...time,studentId}),signal:AbortSignal.timeout(12000)})
       const doc=await res.json()
       if(!res.ok)throw Error(doc.error||'请联系班主任核实。')
-      success(true);notify(name(studentId)+' · 申请已送达。最新结果见上方进度。');pick('');find('')
+      success(true);notify(name(studentId)+' · 报备已送达，不能代替家长申请。');pick('');find('')
     }catch(e){notify(e instanceof Error?e.message:'无法确认，请先刷新请假进度。')}
     finally{wait(false);refresh()}
   }
@@ -36,7 +36,7 @@ export default function PhoneLeave(){
       <label>请假学生<select value={studentId} required onChange={e=>pick(e.target.value)}><option value="">选择学生</option>
         {roster.map((s,i)=>s.name.includes(query.trim())&&<option value={s.id} key={s.id}>{s.name} · 名单第 {i+1} 位</option>)}</select></label>
       <LeaveTimes value={time} onChange={setTime} min={today()} max={shiftDay(today(),30)}/>
-      <p>这里只登记时段，事由请私下告诉老师。老师批准后生效，返校后找老师确认销假。</p>
+      <p>这里只向班主任报备。外出须由监护人爸爸或妈妈本人联系班主任，经班主任转达后由值班老师开纸质假条。本页不能作为出校凭证。</p>
       <button className="cm-primary" type="submit" disabled={busy||state!=='ready'||!studentId}>{busy?'正在提交…':'提交老师审批'}</button>
       {hint&&<div role="status" className={ok?'cm-success':'cm-error'}>{hint}</div>}
     </form>
