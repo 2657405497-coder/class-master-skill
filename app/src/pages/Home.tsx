@@ -1,3 +1,4 @@
+import {FamilyToday} from '@/components/FamilyLeave'
 import {TodayFollow} from '@/components/CarePanel'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router'
@@ -14,7 +15,7 @@ import './home.css'
 
 const DAY='日一二三四五六'
 const quick:[string,LucideIcon,string,string][]=[
-  ['登记请假',FileCheck2,'/leave?new=1','jade'],['德育加减分',BadgeCheck,'/conduct','gold'],
+  ['家长微信',FileCheck2,'/leave?family=new','jade'],['德育加减分',BadgeCheck,'/conduct','gold'],
   ['作业催交',BookOpenCheck,'/homework','sky'],['家校沟通',PhoneCall,'/parents','pink'],
   ['排座值日',Armchair,'/seats','lilac'],['生成通知',Megaphone,'/notices','orange'],
 ]
@@ -77,7 +78,8 @@ export default function Home(){
   const items:Reminder[]=[
     ...pending.map(todo=>({key:todo.id,title:todo.title,note:todo.priority==='高'?'高优先级':'工作待办',icon:Circle,to:'/todo',date:todo.date,color:todo.priority==='高'?'orange':'jade',todo})),
     ...data.safetyChecks.filter(s=>!s.rectified&&s.result==='需整改').map(s=>({key:s.id,title:s.area+' · '+s.issue,note:'安全整改',icon:ShieldAlert,to:'/safety',date:s.deadline||date,color:'orange'})),
-    ...leaves.map(r=>({key:r.id,title:(data.students.find(s=>s.id===r.studentId)?.name||'学生')+'的请假申请',note:'待审批',icon:FileCheck2,to:'/leave',date:r.createdAt||r.start,color:'gold'})),
+    ...leaves.map(r=>({key:r.id,title:(data.students.find(s=>s.id===r.studentId)?.name||'学生')+'的请假申请',note:r.handoff?r.handoff.relayedAt?'等开条确认':'待转达值班老师':'待核实',icon:FileCheck2,to:r.handoff?'/leave?tab=family':'/leave',date:(r.createdAt||r.start).slice(0,10),color:'gold'})),
+    ...data.leaves.filter(r=>r.handoff&&r.status==='已批准'&&!r.returnedAt&&r.expectedAt).map(r=>({key:'return-'+r.id,title:'核实'+(data.students.find(s=>s.id===r.studentId)?.name||'学生')+'返校',note:r.expectedAt!.slice(11)+' 前返校',icon:FileCheck2,to:'/leave?tab=returns',date:r.expectedAt!.slice(0,10),color:'orange'})),
     ...data.keyDates.filter(k=>k.date>=date).map(k=>({key:k.id,title:k.title,note:k.category+'提醒',icon:CalendarClock,to:'/keydates',date:k.date,color:'lilac'})),
     ...hw.map(h=>({key:h.id,title:h.title,note:h.missingIds.length?h.missingIds.length+' 人未交':'作业收发',icon:BookOpenCheck,to:'/homework',date:h.deadline||date,color:'sky'})),
   ]
@@ -108,6 +110,7 @@ export default function Home(){
       <div className="hero-actions">{data.students.length?<Link to="/classroom?tab=attendance"><CalendarCheck2 size={17}/>开始点名</Link>:<Link to="/students?import=registry"><Users size={17}/>导入学籍</Link>}<button onClick={()=>{pick(date);show(true)}}><Plus size={17}/>新建待办</button></div>
     </section>
     {!data.students.length&&<WelcomeClass/>}
+    <FamilyToday/>
     <TodayFollow/>
     <section className="snapshot">{stats.map(([label,value,unit,Icon,color,to])=><Link key={label} to={to}><span className={'tint '+color}><Icon/></span><div><p>{label}</p><b>{value}</b><small>{unit}</small></div><ChevronRight size={16}/></Link>)}</section>
     <div className="home-lower">

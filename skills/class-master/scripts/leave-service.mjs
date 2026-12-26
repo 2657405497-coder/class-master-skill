@@ -3,8 +3,8 @@ import {randomUUID} from 'node:crypto'
 const periods=['早读','上午','下午','晚自习','归寝']
 const windows=['00:00','08:00','12:00','18:00','21:00','23:59']
 const at=(s,fallback)=>periods.includes(s)?periods.indexOf(s):fallback
-const first=r=>r.start+'T'+windows[at(r.startSlot,0)]
-const last=r=>r.end+'T'+(r.endSlot===undefined||r.endSlot==='归寝'?'24:00':windows[at(r.endSlot,4)+1])
+const first=r=>r.departAt||r.start+'T'+windows[at(r.startSlot,0)]
+const last=r=>r.departAt&&r.expectedAt?r.expectedAt:r.end+'T'+(r.endSlot===undefined||r.endSlot==='归寝'?'24:00':windows[at(r.endSlot,4)+1])
 const until=r=>r.returnedAt&&r.returnedAt<last(r)?r.returnedAt:last(r)
 const hasConflict=(a,b)=>a.studentId===b.studentId && b.status!=='已驳回' && first(a)<until(b) && first(b)<until(a)
 export function clockStamp(now){
@@ -30,6 +30,19 @@ export function validateExtra(data,{validDay,check,isObject,isText}){
   const validTime=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)&&validDay(s.slice(0,10))
   const validLabel=s=>isText(s)&&s.length<=200
   for(const r of data.leaves??[]){
+    if(r.departAt!==undefined||r.handoff!==undefined){
+      const h=r.handoff
+      check(validTime(r.departAt)&&validTime(r.expectedAt)&&r.departAt<r.expectedAt&&r.start===r.departAt.slice(0,10)&&
+        isObject(h)&&['爸爸','妈妈'].includes(h.kin)&&validTime(h.verifiedAt)&&
+        Object.keys(h).every(k=>['kin','verifiedAt','relayedAt','paperAt'].includes(k))&&
+        (h.relayedAt===undefined||validTime(h.relayedAt)&&h.relayedAt>=h.verifiedAt)&&
+        (h.paperAt===undefined||validTime(h.paperAt)&&!!h.relayedAt&&h.paperAt>=h.relayedAt)&&
+        (r.status==='已批准'?!!h.paperAt&&h.paperAt===r.decidedAt:h.paperAt===undefined),422,'外出请假须核实监护人申请，转达值班老师后再确认纸质条。')
+      const stop=new Date(Date.parse(r.expectedAt+'Z')-60000).toISOString().slice(0,16)
+      const slot=t=>periods[['08:00','12:00','18:00','21:00','24:00'].findIndex(v=>t.slice(11)<v)]
+      check(r.end===stop.slice(0,10)&&slot(stop)===r.endSlot&&slot(r.departAt)===r.startSlot,422,'外出时段与具体时间不一致。')
+    }
+    if(r.guardianCheckedAt!==undefined)check(validTime(r.guardianCheckedAt),422,'家长核实时间无效。')
     check(validDay(r.start)&&validDay(r.end)&&r.start<=r.end&&first(r)<last(r)&&
       ['事假','病假','公假'].includes(r.type)&&['已批准','已驳回','待审批'].includes(r.status)&&
       [r.startSlot,r.endSlot].every(x=>x===undefined||periods.includes(x))&&

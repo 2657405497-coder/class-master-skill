@@ -470,7 +470,7 @@ export async function start({
       return send(res,await changeShare(body.enabled,body.address,body.scope))
     }
     check(get,405,'不支持此请求方式。')
-    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'2.0',demo})
+    if (pathname === '/api/health') return send(res,{app:'class-master-skill',version:'2.1',demo})
     if (pathname === '/api/timetable') {
       return send(res,spaces.info().id==='original' && scheduleFile && fs.existsSync(scheduleFile) ? parse(fs.readFileSync(scheduleFile)) : {})
     }
